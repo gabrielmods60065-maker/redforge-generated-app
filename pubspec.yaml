@@ -1,6 +1,6 @@
-name: botao_head_trick_ff_2027
-description: "Aplicativo Android em Flutter com tema escuro, botao head trick e mira fixa."
-publish_to: 'none'
+name: head_trick_app
+description: "Aplicativo Head Trick"
+publish_to: "none"
 version: 1.0.0+1
 
 environment:
@@ -13,6 +13,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+    flutter_lints: ^4.0.0
 
 flutter:
   uses-material-design: true
