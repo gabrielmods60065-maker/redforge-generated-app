@@ -38,7 +38,7 @@ jobs:
             cp -f pubspec.yaml .redforge_backup/pubspec.yaml
             cp -f lib/main.dart .redforge_backup/main.dart
             [ -f android/app/src/main/AndroidManifest.xml ] && cp -f android/app/src/main/AndroidManifest.xml .redforge_backup/AndroidManifest.xml
-            flutter create . --platforms=android --org "com.redforge" --project-name "botao_head_trik"
+            flutter create . --platforms=android --org "com.redforge" --project-name "painel_adm"
             cp -f .redforge_backup/pubspec.yaml pubspec.yaml
             cp -f .redforge_backup/main.dart lib/main.dart
             if [ -f .redforge_backup/AndroidManifest.xml ]; then
