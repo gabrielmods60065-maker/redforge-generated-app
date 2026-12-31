@@ -1,19 +1,15 @@
-name: head_trick_app
-description: "Aplicativo Head Trick"
-publish_to: "none"
+name: botao_head_trik
+description: "Aplicativo com tema escuro e botao Head Trick"
+publish_to: 'none'
 version: 1.0.0+1
-
 environment:
   sdk: ">=3.4.0 <4.0.0"
-
 dependencies:
   flutter:
     sdk: flutter
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
-
 flutter:
   uses-material-design: true
