@@ -1,5 +1,5 @@
-# Painel ADM
+# Painel Adm
 
-Aplicativo com janela flutuante (overlay) para controle de configurações de jogo, utilizando flutter_overlay_window para sobreposição e switches para toggles de funcionalidades.
+Aplicativo Flutter com controle de sobreposição de tela, ícone flutuante e painel de controle estilizado em tema escuro com detalhes em vermelho.
 
-Gerado com RedForge Studio via Google Gemini (gemini-3.1-flash-lite).
+Gerado com RedForge Studio via Google Gemini (gemini-3.5-flash-lite).
