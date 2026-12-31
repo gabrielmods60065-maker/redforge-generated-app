@@ -1,5 +1,5 @@
 # Painel ADM
 
-Aplicativo Flutter com interface de painel flutuante (Mod Menu) para Fire Strike, contendo opções de Aimbot, ESP, otimização e permissão de sobreposição simulada no app.
+Aplicativo com janela flutuante (overlay) para controle de configurações de jogo, utilizando flutter_overlay_window para sobreposição e switches para toggles de funcionalidades.
 
-Gerado com RedForge Studio via Google Gemini (gemini-3.5-flash-lite).
+Gerado com RedForge Studio via Google Gemini (gemini-3.1-flash-lite).
