@@ -78,7 +78,7 @@ class _HeadTrickHomeScreenState extends State<HeadTrickHomeScreen> {
                             content: Text(
                               _isActive
                                   ? 'HEAD TRICK ATIVADO!'
-                                  : 'HEAD TRICK DESativado',
+                                  : 'HEAD TRICK DESATIVADO',
                               style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
                             backgroundColor: _isActive ? Colors.green : Colors.red,
@@ -122,7 +122,7 @@ class _HeadTrickHomeScreenState extends State<HeadTrickHomeScreen> {
                         ),
                       ),
                     ),
-                  },
+                  ),
                   const Spacer(),
                   // Controle deslizante para ajustar o tamanho do botão
                   Container(
@@ -172,17 +172,17 @@ class _HeadTrickHomeScreenState extends State<HeadTrickHomeScreen> {
                     title: const Text(
                       'Ativar Mira Fixa',
                       style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                    },
+                    ),
                     subtitle: const Text(
                       'Exibe mira centralizada na tela',
                       style: TextStyle(color: Colors.white54, fontSize: 12),
                     ),
                     value: _showCrosshair,
-                    activeColor: Colors.red,
+                    activeThumbColor: Colors.red,
                     tileColor: Colors.grey[900],
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                      side: BorderSide(color: Colors.red.withValues(alpha: 0.3)),
                     ),
                     onChanged: (value) {
                       setState(() {
