@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     public static final String KEY_CAPA_END_Y = "capa_end_y";
     public static final String KEY_BUTTON_SIZE_DP = "button_size_dp";
     public static final String KEY_BUTTON_LOCKED = "button_locked";
+    public static final String KEY_AUTO_TAP_ENABLED = "auto_tap_enabled";
     public static final int DEFAULT_BUTTON_SIZE_DP = 76;
     public static final int MIN_BUTTON_SIZE_DP = 30;
     public static final int MAX_BUTTON_SIZE_DP = 120;
@@ -322,6 +323,8 @@ public class MainActivity extends Activity {
         TextView shizukuHelp = new TextView(this);
         shizukuHelp.setText("Com o Shizuku rodando, o botão Head Trick dispara o toque "
                 + "pelo shell privilegiado (input tap/swipe), sem root. "
+                + "No botão flutuante, toque rápido abre o painel; use o atalho "
+                + "Toque automático dentro dele para disparar o Head Trick. "
                 + "Para ativar: instale o Shizuku, inicie o serviço (Depuração sem fio no "
                 + "Android 11+) e autorize este app. Sem Shizuku, o botão flutuante segue "
                 + "no modo sobreposição.");
@@ -659,7 +662,7 @@ public class MainActivity extends Activity {
         updatingSwitch = false;
         bigButton.setActive(active);
         statusText.setText(active
-                ? "Botão ativado — arraste sobre outros apps e toque para pulsar"
+                ? "Botão ativado — toque para abrir o painel e arraste para mover"
                 : "Botão desativado");
         statusText.setTextColor(active ? 0xFF4ADE80 : 0xFF9A9A9E);
     }
@@ -709,6 +712,9 @@ public class MainActivity extends Activity {
                 : "";
         headTrickInfoText.setText("Head Trick — " + position
                 + " · duração " + duration + " ms · repetições " + repeat + "\n"
+                + (prefs.getBoolean(KEY_AUTO_TAP_ENABLED, true)
+                        ? "Toque automático LIGADO" : "Toque automático desligado")
+                + "\n"
                 + (capaOn ? "🎯 100% Capa LIGADO" : "100% Capa desligado")
                 + " · subida " + capaHeight + " px · " + capaDuration + " ms" + capaEnd);
     }

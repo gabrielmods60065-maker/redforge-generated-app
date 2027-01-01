@@ -7,7 +7,7 @@ App Android inspirado nas capturas do "Botão PRO": tela principal preta com bot
 1. Abra o app e toque em **Tap here to activate** (ou no botão circular central).
 2. Na primeira vez, toque em **Permitir exibição sobre outros apps** e habilite a permissão do Botão PRO nas configurações do Android.
 3. Volte ao app e ative novamente — o botão flutuante aparece sobre outros apps.
-4. Arraste o botão para onde quiser; toque nele para disparar o pulso. Toque longo não é necessário.
+4. Arraste o botão para onde quiser. Um toque rápido abre o painel de atalhos; arrastar para cima continua disparando o 100% Capa.
 5. Para trocar a cor, use o seletor **Color theme** na tela principal — o botão flutuante muda na hora.
 6. Para desligar, volte ao app e desative o interruptor (ou o botão central).
 
@@ -26,7 +26,7 @@ Package: `com.botaopro.app` · minSdk 26 · targetSdk 36 · Java 17 · Gradle 8.
 
 ## Shizuku + Head Trick (v1.1)
 
-O botão flutuante vira o **Head Trick**: ao tocar nele (toque curto), o app dispara
+O botão flutuante vira o **Head Trick**: o atalho Toque automático do painel dispara
 `input tap`/`input swipe` pelo shell privilegiado do Shizuku, sem root — funciona
 sobre outros apps e jogos. Sem Shizuku, ele volta ao comportamento anterior
 (pulso visual no modo sobreposição), sem travar.
@@ -43,7 +43,7 @@ sobre outros apps e jogos. Sem Shizuku, ele volta ao comportamento anterior
 3. Abra o Botão PRO e toque em **Conectar / autorizar o Shizuku**. Autorize na
    tela do Shizuku. O card mostra o status ("Shizuku conectado (shell ADB)" ou "(root)").
 4. Ative o botão flutuante normalmente ("Tap here to activate" + permissão de
-   sobreposição) e toque nele para disparar o Head Trick.
+   sobreposição), abra o painel com um toque rápido e use Toque automático.
 
 ### Configurar o Head Trick
 
@@ -62,8 +62,8 @@ Observação: o Shizuku precisa ser reiniciado a cada reinicialização do celul
 Com o Shizuku conectado, arrastar **para cima** a partir do botão flutuante
 dispara o 100% Capa: um `input swipe` rápido e curto de baixo para cima,
 terminando na altura da capa — pensado para a mira subir direto na cabeça.
-O gesto dispara uma vez por arrastada; o toque curto continua disparando o
-Head Trick normal. Sem Shizuku, fica só o pulso visual (fallback).
+O gesto dispara uma vez por arrastada; o toque rápido no botão abre o painel
+de atalhos. Sem Shizuku, fica só o pulso visual (fallback).
 
 - Liga/desliga no interruptor **Modo 100% Capa** do card "Shizuku · Head Trick"
   na tela principal (vem ligado por padrão).
@@ -92,3 +92,20 @@ A partir da v1.3 o APK usa uma chave de assinatura privada guardada nos
 segredos do GitHub Actions. Próximas versões assinadas com essa mesma chave
 podem ser instaladas por cima. A v1.2 usou outra chave, portanto precisa ser
 desinstalada uma vez para instalar a v1.3; isso apaga os dados do app.
+
+## Painel flutuante (v1.4)
+
+Um toque rápido no botão flutuante abre um painel compacto ao lado dele.
+Arraste pela barra superior para mover o painel; o botão minimizar o fecha
+sem desligar o botão flutuante.
+
+- **Toque automático**: liga/desliga e dispara o Head Trick uma vez ao tocar
+  no atalho.
+- **Tamanho do botão**: botões − e + de 30dp a 120dp, sincronizados com a
+  tela principal.
+- **Travar botão**: impede mover o botão flutuante; o painel continua
+  acessível e pode ser arrastado pela própria barra.
+- **Minimizar**: recolhe o painel de volta ao botão flutuante.
+
+O gesto de arrastar para cima a partir do botão flutuante continua sendo o
+100% Capa.

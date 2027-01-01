@@ -8,18 +8,27 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.content.SharedPreferences;
+import android.graphics.Point;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.IBinder;
 import android.provider.Settings;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.Switch;
+import android.widget.TextView;
 
 
 public class FloatingButtonService extends Service {
@@ -38,6 +47,9 @@ public class FloatingButtonService extends Service {
     private OverlayView overlayView;
     private WindowManager.LayoutParams params;
     private boolean viewAttached = false;
+    private QuickPanelView quickPanelView;
+    private WindowManager.LayoutParams quickPanelParams;
+    private boolean quickPanelAttached = false;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -54,6 +66,7 @@ public class FloatingButtonService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            removeQuickPanel();
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -67,6 +80,7 @@ public class FloatingButtonService extends Service {
             }
             if (viewAttached && overlayView != null) {
                 overlayView.reloadHeadTrickConfig();
+                if (quickPanelView != null) quickPanelView.refreshFromPrefs();
             } else if (getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
                     .getBoolean(MainActivity.KEY_ACTIVE, false)) {
                 int savedColor = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
@@ -92,6 +106,7 @@ public class FloatingButtonService extends Service {
 
         if (viewAttached && overlayView != null) {
             overlayView.setAccent(color);
+            if (quickPanelView != null) quickPanelView.setAccent(color);
             return START_STICKY;
         }
 
@@ -125,6 +140,7 @@ public class FloatingButtonService extends Service {
     }
 
     private void removeOverlay() {
+        removeQuickPanel();
         if (viewAttached && overlayView != null) {
             try {
                 windowManager.removeView(overlayView);
@@ -132,6 +148,309 @@ public class FloatingButtonService extends Service {
             }
             viewAttached = false;
             overlayView = null;
+        }
+    }
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE);
+    }
+
+    private int[] screenSize() {
+        Point size = new Point();
+        Display display = windowManager.getDefaultDisplay();
+        if (display != null) display.getSize(size);
+        if (size.x <= 0 || size.y <= 0) {
+            size.set(getResources().getDisplayMetrics().widthPixels,
+                    getResources().getDisplayMetrics().heightPixels);
+        }
+        return new int[]{size.x, size.y};
+    }
+
+    private void toggleQuickPanel() {
+        if (quickPanelAttached) {
+            removeQuickPanel();
+            return;
+        }
+        if (overlayView == null || params == null) return;
+        if (quickPanelView == null) quickPanelView = new QuickPanelView(overlayView.accent);
+        quickPanelView.refreshFromPrefs();
+
+        int[] screen = screenSize();
+        int panelWidth = Math.min(dp(260), Math.max(dp(180), screen[0] - dp(16)));
+        int panelHeight = dp(292);
+        int buttonX = params.x;
+        int buttonY = params.y;
+        int buttonSize = params.width;
+        int panelX = buttonX + buttonSize + dp(8) <= screen[0] - panelWidth
+                ? buttonX + buttonSize + dp(8)
+                : Math.max(dp(8), buttonX - panelWidth - dp(8));
+        int panelY = Math.max(dp(8), Math.min(buttonY, screen[1] - panelHeight - dp(8)));
+        quickPanelParams = new WindowManager.LayoutParams(
+                panelWidth, panelHeight,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        quickPanelParams.gravity = Gravity.TOP | Gravity.LEFT;
+        quickPanelParams.x = panelX;
+        quickPanelParams.y = panelY;
+        try {
+            windowManager.addView(quickPanelView, quickPanelParams);
+            quickPanelAttached = true;
+            overlayView.pulse();
+        } catch (Exception ignored) {
+            quickPanelAttached = false;
+        }
+    }
+
+    private void removeQuickPanel() {
+        if (quickPanelAttached && quickPanelView != null) {
+            try { windowManager.removeView(quickPanelView); }
+            catch (Exception ignored) { }
+        }
+        quickPanelAttached = false;
+        quickPanelParams = null;
+    }
+
+    private void clampQuickPanel() {
+        if (!quickPanelAttached || quickPanelParams == null) return;
+        int[] screen = screenSize();
+        quickPanelParams.x = Math.max(0, Math.min(quickPanelParams.x,
+                Math.max(0, screen[0] - quickPanelParams.width)));
+        quickPanelParams.y = Math.max(0, Math.min(quickPanelParams.y,
+                Math.max(0, screen[1] - quickPanelParams.height)));
+        try { windowManager.updateViewLayout(quickPanelView, quickPanelParams); }
+        catch (Exception ignored) { }
+    }
+
+    private GradientDrawable panelBackground(int color, int alpha) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.RECTANGLE);
+        drawable.setCornerRadius(dp(18));
+        drawable.setColor(Color.argb(alpha, 12, 12, 16));
+        drawable.setStroke(dp(1), color);
+        return drawable;
+    }
+
+    private class QuickPanelView extends LinearLayout {
+        private int accent;
+        private TextView sizeValue;
+        private Switch autoTapSwitch;
+        private Switch lockPanelSwitch;
+        private float dragStartX;
+        private float dragStartY;
+        private float touchStartX;
+        private float touchStartY;
+
+        QuickPanelView(int color) {
+            super(FloatingButtonService.this);
+            accent = color;
+            setOrientation(LinearLayout.VERTICAL);
+            setPadding(dp(14), dp(10), dp(14), dp(14));
+            setBackground(panelBackground(accent, 225));
+
+            LinearLayout header = new LinearLayout(FloatingButtonService.this);
+            header.setOrientation(LinearLayout.HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(0, 0, 0, dp(8));
+            header.setOnTouchListener((view, event) -> onHeaderTouch(event));
+            addView(header, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+
+            TextView title = new TextView(FloatingButtonService.this);
+            title.setText("Atalhos rápidos");
+            title.setTextColor(Color.WHITE);
+            title.setTextSize(16);
+            title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            title.setOnTouchListener((view, event) -> onHeaderTouch(event));
+            header.addView(title, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            Button minimize = new Button(FloatingButtonService.this);
+            minimize.setText("–");
+            minimize.setTextColor(Color.WHITE);
+            minimize.setAllCaps(false);
+            minimize.setTextSize(18);
+            minimize.setBackground(panelBackground(accent, 255));
+            minimize.setOnClickListener(view -> removeQuickPanel());
+            header.addView(minimize, new LinearLayout.LayoutParams(dp(42), dp(38)));
+
+            TextView hint = new TextView(FloatingButtonService.this);
+            hint.setText("Arraste pela barra superior. O botão continua sobre outros apps.");
+            hint.setTextColor(0xFFB8B8BE);
+            hint.setTextSize(11);
+            addView(hint);
+
+            addAutoTapRow();
+            addSizeRow();
+            addLockRow();
+
+            Button close = new Button(FloatingButtonService.this);
+            close.setText("Minimizar painel");
+            close.setTextColor(Color.WHITE);
+            close.setAllCaps(false);
+            close.setTextSize(14);
+            close.setBackground(panelBackground(accent, 255));
+            close.setOnClickListener(view -> removeQuickPanel());
+            LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+            closeLp.topMargin = dp(8);
+            addView(close, closeLp);
+        }
+
+        private TextView panelLabel(String text) {
+            TextView label = new TextView(FloatingButtonService.this);
+            label.setText(text);
+            label.setTextColor(Color.WHITE);
+            label.setTextSize(13);
+            label.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            return label;
+        }
+
+        private LinearLayout horizontalRow(int topMargin) {
+            LinearLayout row = new LinearLayout(FloatingButtonService.this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(topMargin);
+            addView(row, lp);
+            return row;
+        }
+
+        private void addAutoTapRow() {
+            LinearLayout row = horizontalRow(10);
+            TextView label = panelLabel("Toque automático");
+            row.addView(label, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            Button fire = new Button(FloatingButtonService.this);
+            fire.setText("Disparar");
+            fire.setTextColor(Color.WHITE);
+            fire.setAllCaps(false);
+            fire.setTextSize(12);
+            fire.setBackground(panelBackground(accent, 255));
+            fire.setOnClickListener(view -> {
+                if (overlayView != null) overlayView.fireHeadTrickNow();
+            });
+            row.addView(fire, new LinearLayout.LayoutParams(dp(82), dp(38)));
+            autoTapSwitch = new Switch(FloatingButtonService.this);
+            autoTapSwitch.setOnCheckedChangeListener((view, checked) -> {
+                prefs().edit().putBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, checked).apply();
+                if (overlayView != null) overlayView.reloadHeadTrickConfig();
+            });
+            row.addView(autoTapSwitch);
+        }
+
+        private Button sizeButton(String text) {
+            Button button = new Button(FloatingButtonService.this);
+            button.setText(text);
+            button.setTextColor(Color.WHITE);
+            button.setAllCaps(false);
+            button.setTextSize(17);
+            button.setBackground(panelBackground(accent, 255));
+            return button;
+        }
+
+        private void addSizeRow() {
+            LinearLayout labelRow = horizontalRow(12);
+            TextView label = panelLabel("Tamanho do botão");
+            labelRow.addView(label, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            sizeValue = new TextView(FloatingButtonService.this);
+            sizeValue.setTextColor(Color.WHITE);
+            sizeValue.setTextSize(13);
+            sizeValue.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            labelRow.addView(sizeValue);
+
+            LinearLayout controls = horizontalRow(6);
+            Button minus = sizeButton("−");
+            minus.setOnClickListener(view -> changeButtonSize(-5));
+            controls.addView(minus, new LinearLayout.LayoutParams(dp(52), dp(42)));
+            View spacer = new View(FloatingButtonService.this);
+            controls.addView(spacer, new LinearLayout.LayoutParams(dp(8), 1));
+            Button plus = sizeButton("+");
+            plus.setOnClickListener(view -> changeButtonSize(5));
+            controls.addView(plus, new LinearLayout.LayoutParams(dp(52), dp(42)));
+        }
+
+        private void addLockRow() {
+            LinearLayout row = horizontalRow(12);
+            TextView label = panelLabel("Travar botão");
+            row.addView(label, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            lockPanelSwitch = new Switch(FloatingButtonService.this);
+            lockPanelSwitch.setOnCheckedChangeListener((view, checked) -> {
+                prefs().edit().putBoolean(MainActivity.KEY_BUTTON_LOCKED, checked).apply();
+                if (overlayView != null) overlayView.reloadHeadTrickConfig();
+            });
+            row.addView(lockPanelSwitch);
+        }
+
+        private void changeButtonSize(int delta) {
+            int current = prefs().getInt(MainActivity.KEY_BUTTON_SIZE_DP,
+                    MainActivity.DEFAULT_BUTTON_SIZE_DP);
+            int next = Math.max(MainActivity.MIN_BUTTON_SIZE_DP,
+                    Math.min(MainActivity.MAX_BUTTON_SIZE_DP, current + delta));
+            prefs().edit().putInt(MainActivity.KEY_BUTTON_SIZE_DP, next).apply();
+            sizeValue.setText(next + " dp");
+            if (overlayView != null) overlayView.reloadHeadTrickConfig();
+            clampQuickPanel();
+        }
+
+        void refreshFromPrefs() {
+            SharedPreferences currentPrefs = prefs();
+            int sizeDp = currentPrefs.getInt(MainActivity.KEY_BUTTON_SIZE_DP,
+                    MainActivity.DEFAULT_BUTTON_SIZE_DP);
+            sizeDp = Math.max(MainActivity.MIN_BUTTON_SIZE_DP,
+                    Math.min(MainActivity.MAX_BUTTON_SIZE_DP, sizeDp));
+            if (sizeValue != null) sizeValue.setText(sizeDp + " dp");
+            if (autoTapSwitch != null) {
+                autoTapSwitch.setOnCheckedChangeListener(null);
+                autoTapSwitch.setChecked(currentPrefs.getBoolean(
+                        MainActivity.KEY_AUTO_TAP_ENABLED, true));
+                autoTapSwitch.setOnCheckedChangeListener((view, checked) -> {
+                    prefs().edit().putBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, checked).apply();
+                    if (overlayView != null) overlayView.reloadHeadTrickConfig();
+                });
+            }
+            if (lockPanelSwitch != null) {
+                lockPanelSwitch.setOnCheckedChangeListener(null);
+                lockPanelSwitch.setChecked(currentPrefs.getBoolean(
+                        MainActivity.KEY_BUTTON_LOCKED, false));
+                lockPanelSwitch.setOnCheckedChangeListener((view, checked) -> {
+                    prefs().edit().putBoolean(MainActivity.KEY_BUTTON_LOCKED, checked).apply();
+                    if (overlayView != null) overlayView.reloadHeadTrickConfig();
+                });
+            }
+        }
+
+        void setAccent(int color) {
+            accent = color;
+            setBackground(panelBackground(accent, 225));
+            refreshFromPrefs();
+        }
+
+        private boolean onHeaderTouch(MotionEvent event) {
+            if (quickPanelParams == null) return false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    dragStartX = quickPanelParams.x;
+                    dragStartY = quickPanelParams.y;
+                    touchStartX = event.getRawX();
+                    touchStartY = event.getRawY();
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    quickPanelParams.x = (int) (dragStartX + event.getRawX() - touchStartX);
+                    quickPanelParams.y = (int) (dragStartY + event.getRawY() - touchStartY);
+                    clampQuickPanel();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    clampQuickPanel();
+                    return true;
+                default:
+                    return false;
+            }
         }
     }
 
@@ -203,6 +522,7 @@ public class FloatingButtonService extends Service {
         private boolean capaFired = false;
         private boolean buttonLocked = false;
         private int buttonSizeDp = MainActivity.DEFAULT_BUTTON_SIZE_DP;
+        private boolean autoTapEnabled = true;
         private boolean injecting = false;
 
         OverlayView(int color) {
@@ -228,7 +548,9 @@ public class FloatingButtonService extends Service {
             buttonLocked = prefs.getBoolean(MainActivity.KEY_BUTTON_LOCKED, false);
             buttonSizeDp = prefs.getInt(MainActivity.KEY_BUTTON_SIZE_DP,
                     MainActivity.DEFAULT_BUTTON_SIZE_DP);
+            autoTapEnabled = prefs.getBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, true);
             applyButtonSize();
+            if (quickPanelView != null) quickPanelView.refreshFromPrefs();
         }
 
         /** Redimensiona o botão flutuante mantendo o centro no mesmo lugar. */
@@ -255,8 +577,17 @@ public class FloatingButtonService extends Service {
             invalidate();
         }
 
-        /** Dispara o Head Trick: via Shizuku quando disponível; senão, só o pulso visual. */
+        /** Dispara o Head Trick quando o toque automático estiver ligado. */
         private void fireHeadTrick() {
+            if (!autoTapEnabled) {
+                pulse();
+                return;
+            }
+            fireHeadTrickNow();
+        }
+
+        /** Dispara o Head Trick imediatamente pelo atalho do painel. */
+        private void fireHeadTrickNow() {
             pulse();
             if (ShizukuHelper.isRemoteBound()) {
                 int x = headTrickX;
@@ -392,7 +723,7 @@ public class FloatingButtonService extends Service {
                             + Math.abs(event.getRawY() - initialTouchY);
                     long pressedFor = System.currentTimeMillis() - touchDownTime;
                     if (moved < dp(12) && pressedFor < 350) {
-                        fireHeadTrick();
+                        toggleQuickPanel();
                     }
                     return true;
                 default:
