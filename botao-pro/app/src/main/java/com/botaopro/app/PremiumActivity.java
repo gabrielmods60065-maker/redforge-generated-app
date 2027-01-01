@@ -74,7 +74,7 @@ public class PremiumActivity extends Activity {
         crown.setTextSize(34);
         crown.setGravity(Gravity.CENTER);
         crown.setBackground(rounded(0xFFE30613, 18));
-        LinearLayout crownLp = new LinearLayout.LayoutParams(dp(72), dp(72));
+        LinearLayout.LayoutParams crownLp = new LinearLayout.LayoutParams(dp(72), dp(72));
         crownLp.topMargin = dp(4);
         crownLp.gravity = Gravity.CENTER_HORIZONTAL;
         root.addView(crown, crownLp);
@@ -84,7 +84,7 @@ public class PremiumActivity extends Activity {
         title.setTextColor(Color.WHITE);
         title.setTextSize(30);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        LinearLayout titleLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         titleLp.topMargin = dp(18);
         root.addView(title, titleLp);
@@ -93,7 +93,7 @@ public class PremiumActivity extends Activity {
         subtitle.setText("Habilitar Todas as Ferramentas Premium");
         subtitle.setTextColor(0xFF9A9A9E);
         subtitle.setTextSize(16);
-        LinearLayout subtitleLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams subtitleLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subtitleLp.topMargin = dp(6);
         root.addView(subtitle, subtitleLp);
@@ -102,7 +102,7 @@ public class PremiumActivity extends Activity {
         LinearLayout tableHeader = new LinearLayout(this);
         tableHeader.setOrientation(LinearLayout.HORIZONTAL);
         tableHeader.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout tableHeaderLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams tableHeaderLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tableHeaderLp.topMargin = dp(24);
         root.addView(tableHeader, tableHeaderLp);
@@ -133,7 +133,7 @@ public class PremiumActivity extends Activity {
 
         View divider = new View(this);
         divider.setBackgroundColor(0xFF333336);
-        LinearLayout dividerLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
         dividerLp.topMargin = dp(10);
         root.addView(divider, dividerLp);
@@ -148,7 +148,7 @@ public class PremiumActivity extends Activity {
         price.setTextColor(0xFF9A9A9E);
         price.setTextSize(15);
         price.setGravity(Gravity.CENTER);
-        LinearLayout priceLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams priceLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         priceLp.topMargin = dp(22);
         root.addView(price, priceLp);
@@ -163,7 +163,7 @@ public class PremiumActivity extends Activity {
         startButton.setOnClickListener(v -> Toast.makeText(this,
                 "Tela demonstrativa — neste APK todas as ferramentas já estão liberadas.",
                 Toast.LENGTH_LONG).show());
-        LinearLayout startLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams startLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
         startLp.topMargin = dp(14);
         root.addView(startButton, startLp);
@@ -175,7 +175,7 @@ public class PremiumActivity extends Activity {
         legal.setTextColor(0xFF6E6E72);
         legal.setTextSize(11);
         legal.setGravity(Gravity.CENTER);
-        LinearLayout legalLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams legalLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         legalLp.topMargin = dp(12);
         root.addView(legal, legalLp);

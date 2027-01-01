@@ -120,7 +120,6 @@ public class FloatingButtonService extends Service {
                 .setContentTitle("Botão PRO ativado")
                 .setContentText("Botão flutuante ativo sobre outros apps")
                 .setOngoing(true)
-                .setSilent(true)
                 .build();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification,
