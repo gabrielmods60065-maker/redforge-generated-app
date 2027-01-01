@@ -111,6 +111,12 @@ public class FloatingButtonService extends Service {
         }
 
         attachOverlay(color);
+        if (!viewAttached) {
+            getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+                    .edit().putBoolean(MainActivity.KEY_ACTIVE, false).apply();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         return START_STICKY;
     }
 

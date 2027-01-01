@@ -99,6 +99,7 @@ public class MainActivity extends Activity {
         refreshActivationUi(active);
         ShizukuHelper.refreshStatus(this);
         refreshHeadTrickInfo();
+        refreshButtonControls();
     }
 
     private void buildUi() {
@@ -717,6 +718,21 @@ public class MainActivity extends Activity {
                 + "\n"
                 + (capaOn ? "🎯 100% Capa LIGADO" : "100% Capa desligado")
                 + " · subida " + capaHeight + " px · " + capaDuration + " ms" + capaEnd);
+    }
+
+    /** Recarrega tamanho/trava caso tenham sido alterados pelo painel flutuante. */
+    private void refreshButtonControls() {
+        if (buttonSizeBar == null || buttonSizeValue == null || lockSwitch == null) return;
+        int sizeDp = prefs.getInt(KEY_BUTTON_SIZE_DP, DEFAULT_BUTTON_SIZE_DP);
+        sizeDp = Math.max(MIN_BUTTON_SIZE_DP, Math.min(MAX_BUTTON_SIZE_DP, sizeDp));
+        buttonSizeValue.setText(sizeDp + " dp");
+        if (buttonSizeBar.getProgress() != sizeDp - MIN_BUTTON_SIZE_DP) {
+            buttonSizeBar.setProgress(sizeDp - MIN_BUTTON_SIZE_DP);
+        }
+        boolean locked = prefs.getBoolean(KEY_BUTTON_LOCKED, false);
+        if (lockSwitch.isChecked() != locked) {
+            lockSwitch.setChecked(locked);
+        }
     }
 
     private void testHeadTrick() {
