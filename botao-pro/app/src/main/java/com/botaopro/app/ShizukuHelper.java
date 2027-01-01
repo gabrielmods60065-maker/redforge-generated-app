@@ -294,6 +294,46 @@ public class ShizukuHelper {
         });
     }
 
+    /** Executa os toques em sequência e devolve a conclusão para a thread principal. */
+    public static void headTrickSequenceAsync(int x, int y, int durationMs,
+                                              int repeat, Runnable onComplete) {
+        EXECUTOR.execute(() -> {
+            try {
+                IHeadTrickService service = remoteService;
+                if (service == null) {
+                    bindRemoteService();
+                } else {
+                    for (int i = 0; i < repeat; i++) {
+                        if (durationMs <= 0) service.tap(x, y);
+                        else service.swipe(x, y, x, y, durationMs);
+                    }
+                }
+            } catch (RemoteException e) {
+                remoteService = null;
+                notifyStatus();
+            } finally {
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
+            }
+        });
+    }
+
+    /** Executa o gesto e avisa a thread principal quando o comando terminar. */
+    public static void capaSwipeAsync(int x1, int y1, int x2, int y2,
+                                       int durationMs, Runnable onComplete) {
+        EXECUTOR.execute(() -> {
+            try {
+                IHeadTrickService service = remoteService;
+                if (service == null) bindRemoteService();
+                else service.swipe(x1, y1, x2, y2, durationMs);
+            } catch (RemoteException e) {
+                remoteService = null;
+                notifyStatus();
+            } finally {
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
+            }
+        });
+    }
+
     private static void notifyStatus() {
         Listener current = listener;
         if (current == null) {

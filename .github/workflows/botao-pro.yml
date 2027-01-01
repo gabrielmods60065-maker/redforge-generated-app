@@ -37,11 +37,27 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Prepare private signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.BOTAO_PRO_SIGNING_STORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "Signing secret is missing"; exit 1; }
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/botao-pro-signing.p12"
+          echo "BOTAO_PRO_KEYSTORE_PATH=$RUNNER_TEMP/botao-pro-signing.p12" >> "$GITHUB_ENV"
+
       - name: Build release APK
         working-directory: botao-pro
+        env:
+          BOTAO_PRO_SIGNING_PASSWORD: ${{ secrets.BOTAO_PRO_SIGNING_PASSWORD }}
         run: |
+          test -n "$BOTAO_PRO_SIGNING_PASSWORD" || { echo "Signing password is missing"; exit 1; }
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/botao-pro-signing.p12"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

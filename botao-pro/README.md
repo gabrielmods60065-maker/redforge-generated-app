@@ -13,9 +13,9 @@ App Android inspirado nas capturas do "Botão PRO": tela principal preta com bot
 
 ## Build
 
-Build em nuvem via GitHub Actions (`.github/workflows/build.yml`): a cada push na `main`, gera o APK release assinado e publica na Release `v1.0`. Também é possível rodar manualmente em Actions → Build Botao PRO APK → Run workflow.
+Build em nuvem via GitHub Actions (`.github/workflows/botao-pro.yml`): a cada push relevante na `main`, gera o APK release assinado e publica na Release configurada. Também é possível rodar manualmente em Actions → Build Botao PRO APK → Run workflow.
 
-Localmente (com Android SDK instalado): `./gradlew assembleRelease` — o APK sai em `app/build/outputs/apk/release/app-release.apk`, já assinado e instalável direto no celular, sem PC.
+O build release exige as variáveis de ambiente de assinatura configuradas pelo workflow. O usuário não precisa de computador para instalar o APK.
 
 Package: `com.botaopro.app` · minSdk 26 · targetSdk 36 · Java 17 · Gradle 8.9 / AGP 8.7.3.
 
@@ -88,9 +88,7 @@ Logo abaixo da seção **Color theme**, na tela principal:
   Trick via Shizuku) e o gesto de subir (100% Capa) continuam funcionando.
   Desligado, volta a arrastar normalmente. O estado fica salvo.
 
-A partir da v1.3 o APK é assinado com uma chave fixa do projeto
-(`keystore/botao-pro.keystore` + `keystore.properties`, no repositório),
-então as próximas versões instalam por cima das anteriores sem precisar
-desinstalar. Obs.: a v1.3 tem assinatura diferente das v1.0–v1.2 (chave
-debug rotativa da nuvem), então para sair da v1.2 para a v1.3 ainda precisa
-desinstalar a antiga uma vez.
+A partir da v1.3 o APK usa uma chave de assinatura privada guardada nos
+segredos do GitHub Actions. Próximas versões assinadas com essa mesma chave
+podem ser instaladas por cima. A v1.2 usou outra chave, portanto precisa ser
+desinstalada uma vez para instalar a v1.3; isso apaga os dados do app.

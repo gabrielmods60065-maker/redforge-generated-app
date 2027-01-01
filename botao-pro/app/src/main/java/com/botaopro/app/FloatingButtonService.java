@@ -61,8 +61,17 @@ public class FloatingButtonService extends Service {
         if (intent != null && (ACTION_UPDATE_HEAD_TRICK.equals(intent.getAction())
                 || ACTION_UPDATE_BUTTON_SETTINGS.equals(intent.getAction()))) {
             startAsForeground();
-            if (overlayView != null) {
+            if (!Settings.canDrawOverlays(this)) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            if (viewAttached && overlayView != null) {
                 overlayView.reloadHeadTrickConfig();
+            } else if (getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+                    .getBoolean(MainActivity.KEY_ACTIVE, false)) {
+                int savedColor = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+                        .getInt(MainActivity.KEY_COLOR, 0xFFE30613);
+                attachOverlay(savedColor);
             }
             return START_STICKY;
         }
@@ -194,6 +203,7 @@ public class FloatingButtonService extends Service {
         private boolean capaFired = false;
         private boolean buttonLocked = false;
         private int buttonSizeDp = MainActivity.DEFAULT_BUTTON_SIZE_DP;
+        private boolean injecting = false;
 
         OverlayView(int color) {
             super(FloatingButtonService.this);
@@ -257,14 +267,12 @@ public class FloatingButtonService extends Service {
                     x = location[0] + getWidth() / 2;
                     y = location[1] + getHeight() / 2;
                 }
-                int times = Math.max(1, Math.min(10, headTrickRepeat));
-                for (int i = 0; i < times; i++) {
-                    if (headTrickDurationMs <= 0) {
-                        ShizukuHelper.tapAsync(x, y);
-                    } else {
-                        ShizukuHelper.swipeAsync(x, y, x, y, headTrickDurationMs);
-                    }
-                }
+                final int targetX = x;
+                final int targetY = y;
+                final int duration = headTrickDurationMs;
+                final int times = Math.max(1, Math.min(10, headTrickRepeat));
+                injectThroughOverlay(done -> ShizukuHelper.headTrickSequenceAsync(
+                        targetX, targetY, duration, times, done));
             }
             // Sem Shizuku: fallback gracioso — pulso visual + vibração, sem travar.
         }
@@ -298,7 +306,41 @@ public class FloatingButtonService extends Service {
                 endY = Math.max(0, startY - Math.max(1, capaHeightPx));
             }
             int duration = Math.max(1, capaDurationMs);
-            ShizukuHelper.swipeAsync(startX, startY, endX, endY, duration);
+            final int fromX = startX, fromY = startY, toX = endX, toY = endY;
+            injectThroughOverlay(done -> ShizukuHelper.capaSwipeAsync(
+                    fromX, fromY, toX, toY, duration, done));
+        }
+
+        /** Libera a área do overlay enquanto o Shizuku envia o toque ao app abaixo. */
+        private void injectThroughOverlay(java.util.function.Consumer<Runnable> submit) {
+            if (injecting || !viewAttached || overlayView != this || params == null) return;
+            injecting = true;
+            final int previousFlags = params.flags;
+            final float previousAlpha = params.alpha;
+            Runnable restore = () -> {
+                injecting = false;
+                if (!viewAttached || overlayView != this || params == null) return;
+                params.flags = previousFlags;
+                params.alpha = previousAlpha;
+                try { windowManager.updateViewLayout(this, params); }
+                catch (Exception ignored) { }
+            };
+            params.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            params.alpha = 0f;
+            try {
+                windowManager.updateViewLayout(this, params);
+            } catch (Exception e) {
+                restore.run();
+                return;
+            }
+            postDelayed(() -> {
+                if (!viewAttached || overlayView != this) {
+                    restore.run();
+                    return;
+                }
+                try { submit.accept(restore); }
+                catch (Exception e) { restore.run(); }
+            }, 50);
         }
 
         void setAccent(int color) {
@@ -317,16 +359,15 @@ public class FloatingButtonService extends Service {
                     capaFired = false;
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    // Arrastar para cima = 100% capa (dispara uma vez por gesto).
+                    // Reconhece a subida; executa depois que o dedo é levantado.
                     if (capaEnabled && !capaFired) {
                         float dy = event.getRawY() - initialTouchY;
                         float dx = event.getRawX() - initialTouchX;
                         if (dy < -dp(28) && Math.abs(dy) > Math.abs(dx) * 1.5f) {
                             capaFired = true;
-                            fireCapa();
                         }
                     }
-                    // Trava ligada: não move o botão (o gesto de subir acima já disparou a capa).
+                    // Trava ligada: não move o botão, mas ainda reconhece a subida.
                     if (!buttonLocked) {
                         params.x = (int) (initialX + (event.getRawX() - initialTouchX));
                         params.y = (int) (initialY + (event.getRawY() - initialTouchY));
@@ -337,10 +378,20 @@ public class FloatingButtonService extends Service {
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
+                    float finalDx = event.getRawX() - initialTouchX;
+                    float finalDy = event.getRawY() - initialTouchY;
+                    if (capaEnabled && !capaFired && finalDy < -dp(28)
+                            && Math.abs(finalDy) > Math.abs(finalDx) * 1.5f) {
+                        capaFired = true;
+                    }
+                    if (capaFired) {
+                        fireCapa();
+                        return true;
+                    }
                     float moved = Math.abs(event.getRawX() - initialTouchX)
                             + Math.abs(event.getRawY() - initialTouchY);
                     long pressedFor = System.currentTimeMillis() - touchDownTime;
-                    if (moved < dp(12) && pressedFor < 350 && !capaFired) {
+                    if (moved < dp(12) && pressedFor < 350) {
                         fireHeadTrick();
                     }
                     return true;

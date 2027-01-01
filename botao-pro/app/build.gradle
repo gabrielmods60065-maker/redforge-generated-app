@@ -2,15 +2,6 @@ plugins {
     id 'com.android.application'
 }
 
-// Chave de assinatura fixa do Botão PRO (a mesma em todos os builds na nuvem),
-// para cada nova versão instalar por cima da anterior sem desinstalar.
-// O arquivo keystore.properties fica no repositório junto da chave .jks.
-def keystoreProps = new Properties()
-def keystorePropsFile = rootProject.file('keystore.properties')
-if (keystorePropsFile.exists()) {
-    keystorePropsFile.withInputStream { keystoreProps.load(it) }
-}
-
 android {
     namespace 'com.botaopro.app'
     compileSdk 36
@@ -26,11 +17,11 @@ android {
 
     signingConfigs {
         release {
-            if (keystorePropsFile.exists()) {
-                storeFile rootProject.file(keystoreProps['storeFile'])
-                storePassword keystoreProps['storePassword']
-                keyAlias keystoreProps['keyAlias']
-                keyPassword keystoreProps['keyPassword']
+            if (System.getenv('BOTAO_PRO_KEYSTORE_PATH')) {
+                storeFile file(System.getenv('BOTAO_PRO_KEYSTORE_PATH'))
+                storePassword System.getenv('BOTAO_PRO_SIGNING_PASSWORD')
+                keyAlias 'botao-pro'
+                keyPassword System.getenv('BOTAO_PRO_SIGNING_PASSWORD')
             }
         }
     }
@@ -38,14 +29,9 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            // Release assinado com a chave fixa do Botão PRO (keystore.properties),
-            // para atualizar por cima da versão anterior sem desinstalar.
-            // Sem o arquivo da chave, volta para a chave debug.
-            if (keystorePropsFile.exists()) {
-                signingConfig signingConfigs.getByName('release')
-            } else {
-                signingConfig signingConfigs.getByName('debug')
-            }
+            // A assinatura release sempre exige a chave privada de Actions.
+            // Nunca faz fallback silencioso para a chave debug.
+            signingConfig signingConfigs.getByName('release')
         }
         debug {
             minifyEnabled false
