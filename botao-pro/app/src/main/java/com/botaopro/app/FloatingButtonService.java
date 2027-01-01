@@ -27,6 +27,7 @@ public class FloatingButtonService extends Service {
     public static final String ACTION_START = "com.botaopro.app.START";
     public static final String ACTION_STOP = "com.botaopro.app.STOP";
     public static final String ACTION_UPDATE_COLOR = "com.botaopro.app.UPDATE_COLOR";
+    public static final String ACTION_UPDATE_HEAD_TRICK = "com.botaopro.app.UPDATE_HEAD_TRICK";
     public static final String EXTRA_COLOR = "extra_color";
 
     private static final String CHANNEL_ID = "botao_pro_flutuante";
@@ -54,6 +55,14 @@ public class FloatingButtonService extends Service {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             stopSelf();
             return START_NOT_STICKY;
+        }
+
+        if (intent != null && ACTION_UPDATE_HEAD_TRICK.equals(intent.getAction())) {
+            startAsForeground();
+            if (overlayView != null) {
+                overlayView.reloadHeadTrickConfig();
+            }
+            return START_STICKY;
         }
 
         startAsForeground();
@@ -167,10 +176,50 @@ public class FloatingButtonService extends Service {
         private float pulseProgress = -1f;
         private ValueAnimator pulseAnimator;
 
+        private int headTrickX = -1;
+        private int headTrickY = -1;
+        private int headTrickDurationMs = 90;
+        private int headTrickRepeat = 1;
+
         OverlayView(int color) {
             super(FloatingButtonService.this);
             this.accent = color;
+            reloadHeadTrickConfig();
             setOnTouchListener((view, event) -> onDragTouch(event));
+        }
+
+        void reloadHeadTrickConfig() {
+            android.content.SharedPreferences prefs =
+                    FloatingButtonService.this.getSharedPreferences(
+                            MainActivity.PREFS, android.content.Context.MODE_PRIVATE);
+            headTrickX = prefs.getInt(MainActivity.KEY_HT_X, -1);
+            headTrickY = prefs.getInt(MainActivity.KEY_HT_Y, -1);
+            headTrickDurationMs = prefs.getInt(MainActivity.KEY_HT_DURATION, 90);
+            headTrickRepeat = prefs.getInt(MainActivity.KEY_HT_REPEAT, 1);
+        }
+
+        /** Dispara o Head Trick: via Shizuku quando disponível; senão, só o pulso visual. */
+        private void fireHeadTrick() {
+            pulse();
+            if (ShizukuHelper.isRemoteBound()) {
+                int x = headTrickX;
+                int y = headTrickY;
+                if (x < 0 || y < 0) {
+                    int[] location = new int[2];
+                    getLocationOnScreen(location);
+                    x = location[0] + getWidth() / 2;
+                    y = location[1] + getHeight() / 2;
+                }
+                int times = Math.max(1, Math.min(10, headTrickRepeat));
+                for (int i = 0; i < times; i++) {
+                    if (headTrickDurationMs <= 0) {
+                        ShizukuHelper.tapAsync(x, y);
+                    } else {
+                        ShizukuHelper.swipeAsync(x, y, x, y, headTrickDurationMs);
+                    }
+                }
+            }
+            // Sem Shizuku: fallback gracioso — pulso visual + vibração, sem travar.
         }
 
         void setAccent(int color) {
@@ -200,7 +249,7 @@ public class FloatingButtonService extends Service {
                             + Math.abs(event.getRawY() - initialTouchY);
                     long pressedFor = System.currentTimeMillis() - touchDownTime;
                     if (moved < dp(12) && pressedFor < 350) {
-                        pulse();
+                        fireHeadTrick();
                     }
                     return true;
                 default:

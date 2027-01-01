@@ -14,7 +14,12 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.util.DisplayMetrics;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.SeekBar;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -29,6 +34,10 @@ public class MainActivity extends Activity {
     public static final String PREFS = "botao_pro_prefs";
     public static final String KEY_COLOR = "accent_color";
     public static final String KEY_ACTIVE = "button_active";
+    public static final String KEY_HT_X = "head_trick_x";
+    public static final String KEY_HT_Y = "head_trick_y";
+    public static final String KEY_HT_DURATION = "head_trick_duration_ms";
+    public static final String KEY_HT_REPEAT = "head_trick_repeat";
 
     private static final int[] THEME_COLORS = {
             0xFFE30613, 0xFFD64533, 0xFFD6336C, 0xFF9333B8, 0xFF6C3FB8, 0xFF2F4FB2,
@@ -43,6 +52,10 @@ public class MainActivity extends Activity {
     private GridLayout colorGrid;
     private int accentColor;
     private boolean updatingSwitch = false;
+    private TextView shizukuStatusText;
+    private TextView headTrickInfoText;
+    private final ShizukuHelper.Listener SHIZUKU_LISTENER = (status, message) ->
+            runOnUiThread(() -> refreshShizukuUi(status));
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,6 +63,13 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         accentColor = prefs.getInt(KEY_COLOR, THEME_COLORS[0]);
         buildUi();
+        ShizukuHelper.init(SHIZUKU_LISTENER);
+    }
+
+    @Override
+    protected void onDestroy() {
+        ShizukuHelper.release();
+        super.onDestroy();
     }
 
     @Override
@@ -62,6 +82,8 @@ public class MainActivity extends Activity {
             prefs.edit().putBoolean(KEY_ACTIVE, false).apply();
         }
         refreshActivationUi(active);
+        ShizukuHelper.refreshStatus(this);
+        refreshHeadTrickInfo();
     }
 
     private void buildUi() {
@@ -245,6 +267,109 @@ public class MainActivity extends Activity {
         permLp.topMargin = dp(18);
         root.addView(permissionButton, permLp);
 
+        // ---------- Shizuku + Head Trick ----------
+        LinearLayout shizukuCard = new LinearLayout(this);
+        shizukuCard.setOrientation(LinearLayout.VERTICAL);
+        shizukuCard.setPadding(dp(16), dp(16), dp(16), dp(16));
+        shizukuCard.setBackground(rounded(0xFF101014, 20));
+        LinearLayout.LayoutParams shizukuLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        shizukuLp.topMargin = dp(20);
+        root.addView(shizukuCard, shizukuLp);
+
+        LinearLayout shizukuHeader = new LinearLayout(this);
+        shizukuHeader.setOrientation(LinearLayout.HORIZONTAL);
+        shizukuHeader.setGravity(Gravity.CENTER_VERTICAL);
+        shizukuCard.addView(shizukuHeader);
+
+        TextView shizukuIcon = new TextView(this);
+        shizukuIcon.setText("⚡");
+        shizukuIcon.setGravity(Gravity.CENTER);
+        shizukuIcon.setBackground(rounded(0xFF2A2A2E, 10));
+        shizukuHeader.addView(shizukuIcon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        TextView shizukuTitle = new TextView(this);
+        shizukuTitle.setText("  Shizuku · Head Trick");
+        shizukuTitle.setTextColor(Color.WHITE);
+        shizukuTitle.setTextSize(17);
+        shizukuTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        shizukuHeader.addView(shizukuTitle);
+
+        shizukuStatusText = new TextView(this);
+        shizukuStatusText.setText("Verificando Shizuku…");
+        shizukuStatusText.setTextColor(0xFF9A9A9E);
+        shizukuStatusText.setTextSize(14);
+        shizukuStatusText.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams shizukuStatusLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        shizukuStatusLp.topMargin = dp(12);
+        shizukuCard.addView(shizukuStatusText, shizukuStatusLp);
+
+        TextView shizukuHelp = new TextView(this);
+        shizukuHelp.setText("Com o Shizuku rodando, o botão Head Trick dispara o toque "
+                + "pelo shell privilegiado (input tap/swipe), sem root. "
+                + "Para ativar: instale o Shizuku, inicie o serviço (Depuração sem fio no "
+                + "Android 11+) e autorize este app. Sem Shizuku, o botão flutuante segue "
+                + "no modo sobreposição.");
+        shizukuHelp.setTextColor(0xFF9A9A9E);
+        shizukuHelp.setTextSize(12);
+        LinearLayout.LayoutParams helpLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        helpLp.topMargin = dp(6);
+        shizukuCard.addView(shizukuHelp, helpLp);
+
+        headTrickInfoText = new TextView(this);
+        headTrickInfoText.setTextColor(Color.WHITE);
+        headTrickInfoText.setTextSize(13);
+        LinearLayout.LayoutParams htInfoLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        htInfoLp.topMargin = dp(10);
+        shizukuCard.addView(headTrickInfoText, htInfoLp);
+
+        Button shizukuButton = new Button(this);
+        shizukuButton.setText("Conectar / autorizar o Shizuku");
+        shizukuButton.setTextColor(Color.WHITE);
+        shizukuButton.setAllCaps(false);
+        shizukuButton.setTextSize(14);
+        shizukuButton.setBackground(rounded(0xFFE30613, 12));
+        shizukuButton.setOnClickListener(v -> {
+            boolean requested = ShizukuHelper.requestPermissionOrGuide(this);
+            if (requested) {
+                toast("Autorize o Botão PRO na tela do Shizuku.");
+            }
+            ShizukuHelper.refreshStatus(this);
+        });
+        LinearLayout.LayoutParams shizukuBtnLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        shizukuBtnLp.topMargin = dp(12);
+        shizukuCard.addView(shizukuButton, shizukuBtnLp);
+
+        Button headTrickConfigButton = new Button(this);
+        headTrickConfigButton.setText("Configurar Head Trick (posição e duração)");
+        headTrickConfigButton.setTextColor(Color.WHITE);
+        headTrickConfigButton.setAllCaps(false);
+        headTrickConfigButton.setTextSize(14);
+        GradientDrawable htBg = rounded(0xFF1A1A1E, 12);
+        htBg.setStroke(dp(1), 0xFFE30613);
+        headTrickConfigButton.setBackground(htBg);
+        headTrickConfigButton.setOnClickListener(v -> showHeadTrickConfigDialog());
+        LinearLayout.LayoutParams htBtnLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        htBtnLp.topMargin = dp(10);
+        shizukuCard.addView(headTrickConfigButton, htBtnLp);
+
+        Button testButton = new Button(this);
+        testButton.setText("Testar Head Trick agora");
+        testButton.setTextColor(Color.WHITE);
+        testButton.setAllCaps(false);
+        testButton.setTextSize(14);
+        testButton.setBackground(rounded(0xFF2A2A2E, 12));
+        testButton.setOnClickListener(v -> testHeadTrick());
+        LinearLayout.LayoutParams testLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        testLp.topMargin = dp(10);
+        shizukuCard.addView(testButton, testLp);
+
         // ---------- Premium ----------
         Button premiumButton = new Button(this);
         premiumButton.setText("👑  Ver ferramentas Premium");
@@ -388,6 +513,182 @@ public class MainActivity extends Activity {
                 ? "Botão ativado — arraste sobre outros apps e toque para pulsar"
                 : "Botão desativado");
         statusText.setTextColor(active ? 0xFF4ADE80 : 0xFF9A9A9E);
+    }
+
+    private void refreshShizukuUi(ShizukuHelper.Status status) {
+        if (shizukuStatusText == null) {
+            return;
+        }
+        String label = ShizukuHelper.statusLabel(status);
+        String privilege = ShizukuHelper.privilegeLabel();
+        if (status == ShizukuHelper.Status.READY && !privilege.isEmpty()) {
+            label = label + " (" + privilege + ")";
+        }
+        shizukuStatusText.setText(label);
+        switch (status) {
+            case READY:
+                shizukuStatusText.setTextColor(0xFF4ADE80);
+                break;
+            case NO_PERMISSION:
+            case NOT_RUNNING:
+                shizukuStatusText.setTextColor(0xFFFBBF24);
+                break;
+            default:
+                shizukuStatusText.setTextColor(0xFF9A9A9E);
+                break;
+        }
+    }
+
+    private void refreshHeadTrickInfo() {
+        if (headTrickInfoText == null) {
+            return;
+        }
+        int x = prefs.getInt(KEY_HT_X, -1);
+        int y = prefs.getInt(KEY_HT_Y, -1);
+        int duration = prefs.getInt(KEY_HT_DURATION, 90);
+        int repeat = prefs.getInt(KEY_HT_REPEAT, 1);
+        String position = (x < 0 || y < 0)
+                ? "posição: centro do botão flutuante"
+                : "posição: " + x + ", " + y;
+        headTrickInfoText.setText("Head Trick — " + position
+                + " · duração " + duration + " ms · repetições " + repeat);
+    }
+
+    private void testHeadTrick() {
+        if (!ShizukuHelper.isRemoteBound()) {
+            if (ShizukuHelper.isReady(this)) {
+                ShizukuHelper.bindRemoteService();
+                toast("Conectando ao Shizuku… toque de novo em 1 segundo.");
+            } else {
+                toast("Shizuku não conectado — toque em Conectar/autorizar o Shizuku.");
+                ShizukuHelper.refreshStatus(this);
+            }
+            return;
+        }
+        int x = prefs.getInt(KEY_HT_X, -1);
+        int y = prefs.getInt(KEY_HT_Y, -1);
+        if (x < 0 || y < 0) {
+            DisplayMetrics metrics = getResources().getDisplayMetrics();
+            x = metrics.widthPixels / 2;
+            y = metrics.heightPixels / 2;
+        }
+        int duration = prefs.getInt(KEY_HT_DURATION, 90);
+        int repeat = Math.max(1, Math.min(10, prefs.getInt(KEY_HT_REPEAT, 1)));
+        for (int i = 0; i < repeat; i++) {
+            if (duration <= 0) {
+                ShizukuHelper.tapAsync(x, y);
+            } else {
+                ShizukuHelper.swipeAsync(x, y, x, y, duration);
+            }
+        }
+        toast("Head Trick disparado pelo Shizuku em " + x + ", " + y);
+    }
+
+    private void showHeadTrickConfigDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+
+        TextView positionLabel = new TextView(this);
+        positionLabel.setText("Posição do toque (X, Y em pixels) — vazio = centro do botão flutuante");
+        positionLabel.setTextColor(Color.DKGRAY);
+        positionLabel.setTextSize(13);
+        form.addView(positionLabel);
+
+        LinearLayout xyRow = new LinearLayout(this);
+        xyRow.setOrientation(LinearLayout.HORIZONTAL);
+        form.addView(xyRow);
+
+        EditText xInput = new EditText(this);
+        xInput.setHint("X");
+        xInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        int savedX = prefs.getInt(KEY_HT_X, -1);
+        if (savedX >= 0) xInput.setText(String.valueOf(savedX));
+        xyRow.addView(xInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        EditText yInput = new EditText(this);
+        yInput.setHint("Y");
+        yInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        int savedY = prefs.getInt(KEY_HT_Y, -1);
+        if (savedY >= 0) yInput.setText(String.valueOf(savedY));
+        xyRow.addView(yInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView durationLabel = new TextView(this);
+        int savedDuration = prefs.getInt(KEY_HT_DURATION, 90);
+        durationLabel.setText("Duração do toque: " + savedDuration + " ms (0 = tap instantâneo)");
+        durationLabel.setTextColor(Color.DKGRAY);
+        durationLabel.setTextSize(13);
+        LinearLayout.LayoutParams durationLabelLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        durationLabelLp.topMargin = dp(14);
+        form.addView(durationLabel, durationLabelLp);
+
+        SeekBar durationBar = new SeekBar(this);
+        durationBar.setMax(500);
+        durationBar.setProgress(Math.max(0, Math.min(500, savedDuration)));
+        durationBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                durationLabel.setText("Duração do toque: " + progress + " ms (0 = tap instantâneo)");
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        form.addView(durationBar);
+
+        TextView repeatLabel = new TextView(this);
+        int savedRepeat = prefs.getInt(KEY_HT_REPEAT, 1);
+        repeatLabel.setText("Repetições: " + savedRepeat + "x");
+        repeatLabel.setTextColor(Color.DKGRAY);
+        repeatLabel.setTextSize(13);
+        LinearLayout.LayoutParams repeatLabelLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        repeatLabelLp.topMargin = dp(10);
+        form.addView(repeatLabel, repeatLabelLp);
+
+        SeekBar repeatBar = new SeekBar(this);
+        repeatBar.setMax(9);
+        repeatBar.setProgress(Math.max(0, Math.min(9, savedRepeat - 1)));
+        repeatBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                repeatLabel.setText("Repetições: " + (progress + 1) + "x");
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        form.addView(repeatBar);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Configurar Head Trick")
+                .setView(form)
+                .setPositiveButton("Salvar", (DialogInterface d, int which) -> {
+                    int x = parseIntOr(xInput.getText().toString(), -1);
+                    int y = parseIntOr(yInput.getText().toString(), -1);
+                    prefs.edit()
+                            .putInt(KEY_HT_X, x)
+                            .putInt(KEY_HT_Y, y)
+                            .putInt(KEY_HT_DURATION, durationBar.getProgress())
+                            .putInt(KEY_HT_REPEAT, repeatBar.getProgress() + 1)
+                            .apply();
+                    refreshHeadTrickInfo();
+                    if (prefs.getBoolean(KEY_ACTIVE, false)) {
+                        Intent intent = new Intent(this, FloatingButtonService.class);
+                        intent.setAction(FloatingButtonService.ACTION_UPDATE_HEAD_TRICK);
+                        startServiceCompat(intent);
+                    }
+                    toast("Head Trick atualizado.");
+                })
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dialog.show();
+    }
+
+    private int parseIntOr(String text, int fallback) {
+        try {
+            String trimmed = text == null ? "" : text.trim();
+            return trimmed.isEmpty() ? fallback : Integer.parseInt(trimmed);
+        } catch (Exception e) {
+            return fallback;
+        }
     }
 
     private void requestOverlayPermission() {

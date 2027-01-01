@@ -23,3 +23,36 @@ Package: `com.botaopro.app` · minSdk 26 · targetSdk 36 · Java 17 · Gradle 8.
 
 - A tela Premium é demonstrativa (espelha as capturas, com a tabela de recursos e o botão "START WITH 0 BRL"). Neste APK todas as ferramentas aparecem liberadas — não há cobrança nem anúncios reais.
 - O banner "Bônus de boas-vindas R$ 28,00" é apenas visual, igual às capturas.
+
+## Shizuku + Head Trick (v1.1)
+
+O botão flutuante vira o **Head Trick**: ao tocar nele (toque curto), o app dispara
+`input tap`/`input swipe` pelo shell privilegiado do Shizuku, sem root — funciona
+sobre outros apps e jogos. Sem Shizuku, ele volta ao comportamento anterior
+(pulso visual no modo sobreposição), sem travar.
+
+### Como ativar o Shizuku no celular
+
+1. Instale o app **Shizuku** (moe.shizuku.privileged.api) — download oficial em
+   https://shizuku.rikka.app/download/ (também há na Play Store e no F-Droid).
+2. Abra o Shizuku e inicie o serviço:
+   - Android 11 ou superior: use a **Depuração sem fio** dentro do próprio app
+     Shizuku (parear com o código), sem precisar de PC.
+   - Android mais antigo: inicie via ADB no PC uma vez (o app mostra o comando).
+   - Com root, o Shizuku também inicia direto pelo app.
+3. Abra o Botão PRO e toque em **Conectar / autorizar o Shizuku**. Autorize na
+   tela do Shizuku. O card mostra o status ("Shizuku conectado (shell ADB)" ou "(root)").
+4. Ative o botão flutuante normalmente ("Tap here to activate" + permissão de
+   sobreposição) e toque nele para disparar o Head Trick.
+
+### Configurar o Head Trick
+
+No card "Shizuku · Head Trick" da tela principal:
+
+- **Configurar Head Trick**: posição X/Y do toque (vazio = centro do botão
+  flutuante), duração do toque em ms (0 = tap instantâneo; padrão 90 ms) e
+  repetições (1–10x).
+- **Testar Head Trick agora**: dispara o toque na hora, para conferir a posição.
+
+Observação: o Shizuku precisa ser reiniciado a cada reinicialização do celular
+(sem root/ADB). É o comportamento padrão do próprio Shizuku.
