@@ -43,6 +43,11 @@ public class MainActivity extends Activity {
     public static final String KEY_CAPA_DURATION = "capa_duration_ms";
     public static final String KEY_CAPA_END_X = "capa_end_x";
     public static final String KEY_CAPA_END_Y = "capa_end_y";
+    public static final String KEY_BUTTON_SIZE_DP = "button_size_dp";
+    public static final String KEY_BUTTON_LOCKED = "button_locked";
+    public static final int DEFAULT_BUTTON_SIZE_DP = 76;
+    public static final int MIN_BUTTON_SIZE_DP = 30;
+    public static final int MAX_BUTTON_SIZE_DP = 120;
 
     private static final int[] THEME_COLORS = {
             0xFFE30613, 0xFFD64533, 0xFFD6336C, 0xFF9333B8, 0xFF6C3FB8, 0xFF2F4FB2,
@@ -60,6 +65,9 @@ public class MainActivity extends Activity {
     private TextView shizukuStatusText;
     private TextView headTrickInfoText;
     private Switch capaSwitch;
+    private SeekBar buttonSizeBar;
+    private TextView buttonSizeValue;
+    private Switch lockSwitch;
     private final ShizukuHelper.Listener SHIZUKU_LISTENER = (status, message) ->
             runOnUiThread(() -> refreshShizukuUi(status));
 
@@ -469,6 +477,93 @@ public class MainActivity extends Activity {
         card.addView(colorGrid, gridLp);
         buildColorGrid();
 
+        // ---------- Botão flutuante: tamanho e trava ----------
+        View divider = new View(this);
+        divider.setBackgroundColor(0xFF2A2A2E);
+        LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        dividerLp.topMargin = dp(18);
+        card.addView(divider, dividerLp);
+
+        TextView buttonTitle = new TextView(this);
+        buttonTitle.setText("Botão flutuante (Head Trick)");
+        buttonTitle.setTextColor(Color.WHITE);
+        buttonTitle.setTextSize(16);
+        buttonTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams buttonTitleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        buttonTitleLp.topMargin = dp(14);
+        card.addView(buttonTitle, buttonTitleLp);
+
+        LinearLayout sizeRow = new LinearLayout(this);
+        sizeRow.setOrientation(LinearLayout.HORIZONTAL);
+        sizeRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams sizeRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sizeRowLp.topMargin = dp(10);
+        card.addView(sizeRow, sizeRowLp);
+
+        TextView sizeLabel = new TextView(this);
+        sizeLabel.setText("Tamanho do botão");
+        sizeLabel.setTextColor(Color.WHITE);
+        sizeLabel.setTextSize(14);
+        sizeRow.addView(sizeLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        int savedSizeDp = prefs.getInt(KEY_BUTTON_SIZE_DP, DEFAULT_BUTTON_SIZE_DP);
+        savedSizeDp = Math.max(MIN_BUTTON_SIZE_DP, Math.min(MAX_BUTTON_SIZE_DP, savedSizeDp));
+        buttonSizeValue = new TextView(this);
+        buttonSizeValue.setText(savedSizeDp + " dp");
+        buttonSizeValue.setTextColor(Color.WHITE);
+        buttonSizeValue.setTextSize(14);
+        buttonSizeValue.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        sizeRow.addView(buttonSizeValue);
+
+        buttonSizeBar = new SeekBar(this);
+        buttonSizeBar.setMax(MAX_BUTTON_SIZE_DP - MIN_BUTTON_SIZE_DP);
+        buttonSizeBar.setProgress(savedSizeDp - MIN_BUTTON_SIZE_DP);
+        buttonSizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int sizeDp = MIN_BUTTON_SIZE_DP + progress;
+                buttonSizeValue.setText(sizeDp + " dp");
+                prefs.edit().putInt(KEY_BUTTON_SIZE_DP, sizeDp).apply();
+                if (prefs.getBoolean(KEY_ACTIVE, false)) {
+                    sendButtonSettingsUpdate();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        card.addView(buttonSizeBar);
+
+        LinearLayout lockRow = new LinearLayout(this);
+        lockRow.setOrientation(LinearLayout.HORIZONTAL);
+        lockRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams lockRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lockRowLp.topMargin = dp(8);
+        card.addView(lockRow, lockRowLp);
+
+        TextView lockLabel = new TextView(this);
+        lockLabel.setText("🔒  Travar botão — impede arrastar; clique e gesto de subir continuam");
+        lockLabel.setTextColor(Color.WHITE);
+        lockLabel.setTextSize(14);
+        lockLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        lockRow.addView(lockLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        lockSwitch = new Switch(this);
+        lockSwitch.setChecked(prefs.getBoolean(KEY_BUTTON_LOCKED, false));
+        lockSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            prefs.edit().putBoolean(KEY_BUTTON_LOCKED, isChecked).apply();
+            if (prefs.getBoolean(KEY_ACTIVE, false)) {
+                sendButtonSettingsUpdate();
+            }
+            toast(isChecked ? "Botão travado — não arrasta mais."
+                    : "Botão destravado — pode arrastar de novo.");
+        });
+        lockRow.addView(lockSwitch);
+
         TextView footer = new TextView(this);
         footer.setText("Sem anúncios e sem assinatura: neste APK todas as ferramentas já vêm liberadas.");
         footer.setTextColor(0xFF7A7A7E);
@@ -518,6 +613,13 @@ public class MainActivity extends Activity {
             intent.putExtra(FloatingButtonService.EXTRA_COLOR, color);
             startServiceCompat(intent);
         }
+    }
+
+    /** Avisa o serviço do botão flutuante para reaplicar tamanho/trava na hora. */
+    private void sendButtonSettingsUpdate() {
+        Intent intent = new Intent(this, FloatingButtonService.class);
+        intent.setAction(FloatingButtonService.ACTION_UPDATE_BUTTON_SETTINGS);
+        startServiceCompat(intent);
     }
 
     private void startServiceCompat(Intent intent) {

@@ -28,6 +28,7 @@ public class FloatingButtonService extends Service {
     public static final String ACTION_STOP = "com.botaopro.app.STOP";
     public static final String ACTION_UPDATE_COLOR = "com.botaopro.app.UPDATE_COLOR";
     public static final String ACTION_UPDATE_HEAD_TRICK = "com.botaopro.app.UPDATE_HEAD_TRICK";
+    public static final String ACTION_UPDATE_BUTTON_SETTINGS = "com.botaopro.app.UPDATE_BUTTON_SETTINGS";
     public static final String EXTRA_COLOR = "extra_color";
 
     private static final String CHANNEL_ID = "botao_pro_flutuante";
@@ -57,7 +58,8 @@ public class FloatingButtonService extends Service {
             return START_NOT_STICKY;
         }
 
-        if (intent != null && ACTION_UPDATE_HEAD_TRICK.equals(intent.getAction())) {
+        if (intent != null && (ACTION_UPDATE_HEAD_TRICK.equals(intent.getAction())
+                || ACTION_UPDATE_BUTTON_SETTINGS.equals(intent.getAction()))) {
             startAsForeground();
             if (overlayView != null) {
                 overlayView.reloadHeadTrickConfig();
@@ -90,7 +92,11 @@ public class FloatingButtonService extends Service {
 
     private void attachOverlay(int color) {
         overlayView = new OverlayView(color);
-        int size = dp(76);
+        int sizeDp = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+                .getInt(MainActivity.KEY_BUTTON_SIZE_DP, MainActivity.DEFAULT_BUTTON_SIZE_DP);
+        sizeDp = Math.max(MainActivity.MIN_BUTTON_SIZE_DP,
+                Math.min(MainActivity.MAX_BUTTON_SIZE_DP, sizeDp));
+        int size = dp(sizeDp);
         params = new WindowManager.LayoutParams(
                 size,
                 size,
@@ -186,6 +192,8 @@ public class FloatingButtonService extends Service {
         private int capaEndX = -1;
         private int capaEndY = -1;
         private boolean capaFired = false;
+        private boolean buttonLocked = false;
+        private int buttonSizeDp = MainActivity.DEFAULT_BUTTON_SIZE_DP;
 
         OverlayView(int color) {
             super(FloatingButtonService.this);
@@ -207,6 +215,34 @@ public class FloatingButtonService extends Service {
             capaDurationMs = prefs.getInt(MainActivity.KEY_CAPA_DURATION, 80);
             capaEndX = prefs.getInt(MainActivity.KEY_CAPA_END_X, -1);
             capaEndY = prefs.getInt(MainActivity.KEY_CAPA_END_Y, -1);
+            buttonLocked = prefs.getBoolean(MainActivity.KEY_BUTTON_LOCKED, false);
+            buttonSizeDp = prefs.getInt(MainActivity.KEY_BUTTON_SIZE_DP,
+                    MainActivity.DEFAULT_BUTTON_SIZE_DP);
+            applyButtonSize();
+        }
+
+        /** Redimensiona o botão flutuante mantendo o centro no mesmo lugar. */
+        private void applyButtonSize() {
+            if (params == null || overlayView == null || windowManager == null) {
+                return;
+            }
+            int sizeDp = Math.max(MainActivity.MIN_BUTTON_SIZE_DP,
+                    Math.min(MainActivity.MAX_BUTTON_SIZE_DP, buttonSizeDp));
+            int size = dp(sizeDp);
+            if (params.width == size && params.height == size) {
+                invalidate();
+                return;
+            }
+            int oldSize = params.width;
+            params.width = size;
+            params.height = size;
+            params.x += (oldSize - size) / 2;
+            params.y += (oldSize - size) / 2;
+            try {
+                windowManager.updateViewLayout(overlayView, params);
+            } catch (Exception ignored) {
+            }
+            invalidate();
         }
 
         /** Dispara o Head Trick: via Shizuku quando disponível; senão, só o pulso visual. */
@@ -290,11 +326,14 @@ public class FloatingButtonService extends Service {
                             fireCapa();
                         }
                     }
-                    params.x = (int) (initialX + (event.getRawX() - initialTouchX));
-                    params.y = (int) (initialY + (event.getRawY() - initialTouchY));
-                    try {
-                        windowManager.updateViewLayout(overlayView, params);
-                    } catch (Exception ignored) {
+                    // Trava ligada: não move o botão (o gesto de subir acima já disparou a capa).
+                    if (!buttonLocked) {
+                        params.x = (int) (initialX + (event.getRawX() - initialTouchX));
+                        params.y = (int) (initialY + (event.getRawY() - initialTouchY));
+                        try {
+                            windowManager.updateViewLayout(overlayView, params);
+                        } catch (Exception ignored) {
+                        }
                     }
                     return true;
                 case MotionEvent.ACTION_UP:

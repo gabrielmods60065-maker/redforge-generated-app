@@ -2,6 +2,15 @@ plugins {
     id 'com.android.application'
 }
 
+// Chave de assinatura fixa do Botão PRO (a mesma em todos os builds na nuvem),
+// para cada nova versão instalar por cima da anterior sem desinstalar.
+// O arquivo keystore.properties fica no repositório junto da chave .jks.
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
 android {
     namespace 'com.botaopro.app'
     compileSdk 36
@@ -11,16 +20,32 @@ android {
         applicationId "com.botaopro.app"
         minSdk 26
         targetSdk 36
-        versionCode 3
-        versionName "1.2"
+        versionCode 4
+        versionName "1.3"
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            // Release assinado com a chave debug para o APK ser instalável
-            // direto no celular, sem precisar de PC nem de loja.
-            signingConfig signingConfigs.getByName('debug')
+            // Release assinado com a chave fixa do Botão PRO (keystore.properties),
+            // para atualizar por cima da versão anterior sem desinstalar.
+            // Sem o arquivo da chave, volta para a chave debug.
+            if (keystorePropsFile.exists()) {
+                signingConfig signingConfigs.getByName('release')
+            } else {
+                signingConfig signingConfigs.getByName('debug')
+            }
         }
         debug {
             minifyEnabled false

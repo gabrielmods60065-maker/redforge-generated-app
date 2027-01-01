@@ -75,3 +75,22 @@ Head Trick normal. Sem Shizuku, fica só o pulso visual (fallback).
 
 O Gofile continua sendo só o canal de download do APK — o app não abre o
 Gofile sozinho.
+
+## Tamanho do botão e "Travar botão" (v1.3)
+
+Logo abaixo da seção **Color theme**, na tela principal:
+
+- **Slider "Tamanho do botão"**: de 30dp a 120dp (padrão 76dp), mostrando o
+  valor atual ao lado (ex.: "80 dp"). Muda o tamanho do botão flutuante em
+  tempo real, sem precisar desativar/ativar, e fica salvo.
+- **Switch "Travar botão"**: quando ligado, o arrastar do botão flutuante é
+  bloqueado — ele não sai mais do lugar durante o uso. O clique curto (Head
+  Trick via Shizuku) e o gesto de subir (100% Capa) continuam funcionando.
+  Desligado, volta a arrastar normalmente. O estado fica salvo.
+
+A partir da v1.3 o APK é assinado com uma chave fixa do projeto
+(`keystore/botao-pro.keystore` + `keystore.properties`, no repositório),
+então as próximas versões instalam por cima das anteriores sem precisar
+desinstalar. Obs.: a v1.3 tem assinatura diferente das v1.0–v1.2 (chave
+debug rotativa da nuvem), então para sair da v1.2 para a v1.3 ainda precisa
+desinstalar a antiga uma vez.
