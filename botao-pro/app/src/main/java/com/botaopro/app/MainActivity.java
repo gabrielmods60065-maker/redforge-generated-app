@@ -38,7 +38,6 @@ public class MainActivity extends Activity {
     public static final String KEY_HT_Y = "head_trick_y";
     public static final String KEY_HT_DURATION = "head_trick_duration_ms";
     public static final String KEY_HT_REPEAT = "head_trick_repeat";
-    public static final String GOFILE_URL = "https://gofile.io";
 
     private static final int[] THEME_COLORS = {
             0xFFE30613, 0xFFD64533, 0xFFD6336C, 0xFF9333B8, 0xFF6C3FB8, 0xFF2F4FB2,
@@ -65,11 +64,6 @@ public class MainActivity extends Activity {
         accentColor = prefs.getInt(KEY_COLOR, THEME_COLORS[0]);
         buildUi();
         ShizukuHelper.init(SHIZUKU_LISTENER);
-        // Abre o Gofile direto ao abrir o app (só na criação, nunca no onResume,
-        // para não criar loop de redirecionamento ao voltar do navegador).
-        if (savedInstanceState == null) {
-            openGofile();
-        }
     }
 
     @Override
@@ -174,8 +168,7 @@ public class MainActivity extends Activity {
         bannerCta.setPadding(dp(16), dp(7), dp(16), dp(7));
         GradientDrawable ctaBg = rounded(0xFFF57C00, 20);
         bannerCta.setBackground(ctaBg);
-        bannerCta.setOnClickListener(v -> openGofile());
-        banner.setOnClickListener(v -> openGofile());
+        bannerCta.setOnClickListener(v -> toast("Banner demonstrativo — sem anúncios neste APK."));
         banner.addView(bannerCta);
 
         // ---------- Linha informativa ----------
@@ -260,20 +253,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         statusLp.topMargin = dp(6);
         root.addView(statusText, statusLp);
-
-        // ---------- Abrir Gofile ----------
-        Button gofileButton = new Button(this);
-        gofileButton.setText("🌐  Abrir Gofile");
-        gofileButton.setTextColor(Color.WHITE);
-        gofileButton.setAllCaps(false);
-        gofileButton.setTextSize(16);
-        gofileButton.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        gofileButton.setBackground(rounded(0xFFE30613, 14));
-        gofileButton.setOnClickListener(v -> openGofile());
-        LinearLayout.LayoutParams gofileLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
-        gofileLp.topMargin = dp(16);
-        root.addView(gofileButton, gofileLp);
 
         // ---------- Botão de permissão ----------
         permissionButton = new Button(this);
@@ -709,19 +688,6 @@ public class MainActivity extends Activity {
             return trimmed.isEmpty() ? fallback : Integer.parseInt(trimmed);
         } catch (Exception e) {
             return fallback;
-        }
-    }
-
-    /** Abre https://gofile.io no navegador padrão; se não houver navegador, avisa sem fechar o app. */
-    private void openGofile() {
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(GOFILE_URL));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-        } catch (android.content.ActivityNotFoundException e) {
-            toast("Nenhum navegador encontrado para abrir o Gofile.");
-        } catch (Exception e) {
-            toast("Não foi possível abrir o Gofile: " + GOFILE_URL);
         }
     }
 

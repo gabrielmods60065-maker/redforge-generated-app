@@ -56,12 +56,3 @@ No card "Shizuku · Head Trick" da tela principal:
 
 Observação: o Shizuku precisa ser reiniciado a cada reinicialização do celular
 (sem root/ADB). É o comportamento padrão do próprio Shizuku.
-
-## Gofile (v1.2)
-
-Ao abrir o Botão PRO, o app manda direto para https://gofile.io no navegador
-(só na abertura — ao voltar do navegador para o app, ele não redireciona de
-novo, sem loop). Na tela principal há o botão vermelho **Abrir Gofile** e o
-banner do topo também é clicável para o mesmo destino, para voltar ao site
-quando quiser. Se não houver navegador no aparelho, o app avisa e continua
-aberto na tela principal.

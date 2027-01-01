@@ -53,8 +53,8 @@ jobs:
       - name: Publish GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: botao-pro-v1.2
-          name: Botão PRO v1.2
+          tag_name: botao-pro-v1.1
+          name: Botão PRO v1.1
           body: |
             APK instalável do Botão PRO.
 
