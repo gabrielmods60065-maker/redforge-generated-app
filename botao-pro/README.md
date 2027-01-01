@@ -84,8 +84,8 @@ Logo abaixo da seção **Color theme**, na tela principal:
   valor atual ao lado (ex.: "80 dp"). Muda o tamanho do botão flutuante em
   tempo real, sem precisar desativar/ativar, e fica salvo.
 - **Switch "Travar botão"**: quando ligado, o arrastar do botão flutuante é
-  bloqueado — ele não sai mais do lugar durante o uso. O clique curto (Head
-  Trick via Shizuku) e o gesto de subir (100% Capa) continuam funcionando.
+  bloqueado — ele não sai mais do lugar durante o uso. O clique curto abre o
+  painel e o gesto de subir (100% Capa) continua funcionando.
   Desligado, volta a arrastar normalmente. O estado fica salvo.
 
 A partir da v1.3 o APK usa uma chave de assinatura privada guardada nos
@@ -99,10 +99,11 @@ Um toque rápido no botão flutuante abre um painel compacto ao lado dele.
 Arraste pela barra superior para mover o painel; o botão minimizar o fecha
 sem desligar o botão flutuante.
 
-- **Toque automático**: liga/desliga e dispara o Head Trick uma vez ao tocar
-  no atalho. Ligado, ele dispara o Head Trick a cada 650 ms enquanto o botão
-  flutuante estiver ativo; desligado, para na hora. O botão **Disparar** do
-  painel dispara uma vez na hora, independente dessa chave.
+- **Toque automático**: começa desligado. Quando ligado, repete a sequência
+  configurada com pausa de 1 segundo após cada conclusão; ao desligar, não inicia
+  novas sequências e interrompe entre os toques. O estado fica salvo. **Disparar**
+  executa uma sequência manual, independentemente da chave. Sem Shizuku, o
+  fallback é apenas visual e não injeta toques.
 - **Tamanho do botão**: botões − e + de 30dp a 120dp, sincronizados com a
   tela principal.
 - **Travar botão**: impede mover o botão flutuante; o painel continua

@@ -297,13 +297,19 @@ public class ShizukuHelper {
     /** Executa os toques em sequência e devolve a conclusão para a thread principal. */
     public static void headTrickSequenceAsync(int x, int y, int durationMs,
                                               int repeat, Runnable onComplete) {
+        headTrickSequenceAsync(x, y, durationMs, repeat, () -> true, onComplete);
+    }
+
+    public static void headTrickSequenceAsync(int x, int y, int durationMs,
+                                              int repeat, java.util.function.BooleanSupplier canContinue,
+                                              Runnable onComplete) {
         EXECUTOR.execute(() -> {
             try {
                 IHeadTrickService service = remoteService;
                 if (service == null) {
                     bindRemoteService();
                 } else {
-                    for (int i = 0; i < repeat; i++) {
+                    for (int i = 0; i < repeat && canContinue.getAsBoolean(); i++) {
                         if (durationMs <= 0) service.tap(x, y);
                         else service.swipe(x, y, x, y, durationMs);
                     }

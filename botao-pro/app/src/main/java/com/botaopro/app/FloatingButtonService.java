@@ -29,8 +29,10 @@ import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 
 public class FloatingButtonService extends Service {
@@ -44,18 +46,21 @@ public class FloatingButtonService extends Service {
 
     private static final String CHANNEL_ID = "botao_pro_flutuante";
     private static final int NOTIFICATION_ID = 1001;
-    // Cadência do toque automático: um disparo a cada 650 ms enquanto ligado.
-    private static final long AUTO_TAP_INTERVAL_MS = 650L;
+    // Uma pausa utilizável entre sequências, sem acumular injeções.
+    private static final long AUTO_TAP_INTERVAL_MS = 1000L;
 
     private WindowManager windowManager;
     private OverlayView overlayView;
     private WindowManager.LayoutParams params;
     private boolean viewAttached = false;
     private QuickPanelView quickPanelView;
+    private ScrollView quickPanelWindow;
+    private boolean panelInteracting = false;
     private WindowManager.LayoutParams quickPanelParams;
     private boolean quickPanelAttached = false;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private boolean autoTapRunning = false;
+    private volatile boolean autoTapRunning = false;
+    private volatile int autoTapGeneration = 0;
     private final Runnable autoTapTick = new Runnable() {
         @Override
         public void run() {
@@ -65,10 +70,16 @@ public class FloatingButtonService extends Service {
                 stopAutoTap();
                 return;
             }
-            overlayView.fireHeadTrickNow();
-            if (autoTapRunning) {
-                mainHandler.postDelayed(this, AUTO_TAP_INTERVAL_MS);
+            if (panelInteracting || overlayView.touching || overlayView.injecting) {
+                mainHandler.postDelayed(this, 250);
+                return;
             }
+            final int generation = autoTapGeneration;
+            overlayView.fireHeadTrickNow(true, () -> {
+                if (autoTapRunning && generation == autoTapGeneration) {
+                    mainHandler.postDelayed(this, AUTO_TAP_INTERVAL_MS);
+                }
+            });
         }
     };
 
@@ -81,12 +92,13 @@ public class FloatingButtonService extends Service {
 
     private void stopAutoTap() {
         autoTapRunning = false;
+        autoTapGeneration++;
         mainHandler.removeCallbacks(autoTapTick);
     }
 
     private void syncAutoTap() {
-        if (prefs().getBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, true)
-                && overlayView != null) {
+        if (prefs().getBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, false)
+                && viewAttached && overlayView != null) {
             startAutoTap();
         } else {
             stopAutoTap();
@@ -181,9 +193,11 @@ public class FloatingButtonService extends Service {
         params.gravity = Gravity.TOP | Gravity.LEFT;
         params.x = dp(24);
         params.y = dp(220);
+        overlayView.clampOverlayToScreen();
         try {
             windowManager.addView(overlayView, params);
             viewAttached = true;
+            syncAutoTap();
         } catch (Exception ignored) {
             viewAttached = false;
         }
@@ -222,38 +236,38 @@ public class FloatingButtonService extends Service {
             removeQuickPanel();
             return;
         }
-        if (overlayView == null || params == null) return;
-        if (quickPanelView == null) quickPanelView = new QuickPanelView(overlayView.accent);
+        if (!viewAttached || overlayView == null || params == null) return;
+        quickPanelView = new QuickPanelView(overlayView.accent);
         quickPanelView.refreshFromPrefs();
-
+        quickPanelWindow = new ScrollView(this) {
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) panelInteracting = true;
+                if (event.getActionMasked() == MotionEvent.ACTION_UP
+                        || event.getActionMasked() == MotionEvent.ACTION_CANCEL) panelInteracting = false;
+                return super.dispatchTouchEvent(event);
+            }
+        };
+        quickPanelWindow.setFillViewport(false);
+        quickPanelWindow.addView(quickPanelView, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         int[] screen = screenSize();
-        // Nunca forçar largura maior que a tela (telas estreitas/rotação).
-        int maxPanelWidth = Math.max(dp(120), screen[0] - dp(16));
-        int panelWidth = Math.min(dp(260), maxPanelWidth);
-        // Mede a altura real do conteúdo para não cortar controles nem sobrar espaço.
-        int panelHeight;
-        try {
-            int widthSpec = View.MeasureSpec.makeMeasureSpec(panelWidth,
-                    View.MeasureSpec.EXACTLY);
-            int heightSpec = View.MeasureSpec.makeMeasureSpec(0,
-                    View.MeasureSpec.UNSPECIFIED);
-            quickPanelView.measure(widthSpec, heightSpec);
-            panelHeight = quickPanelView.getMeasuredHeight();
-        } catch (Exception ignored) {
-            panelHeight = dp(292);
-        }
-        int maxPanelHeight = Math.max(dp(160), screen[1] - dp(16));
-        panelHeight = Math.min(Math.max(panelHeight, dp(160)), maxPanelHeight);
-        int buttonX = params.x;
-        int buttonY = params.y;
-        int buttonSize = params.width;
-        int panelX = buttonX + buttonSize + dp(8) <= screen[0] - panelWidth
-                ? buttonX + buttonSize + dp(8)
-                : Math.max(dp(8), buttonX - panelWidth - dp(8));
-        int panelY = Math.max(dp(8), Math.min(buttonY, screen[1] - panelHeight - dp(8)));
+        int maxWidth = Math.max(1, screen[0] - dp(16));
+        int preferredWidth = Math.min(dp(260), maxWidth);
+        int rightSpace = Math.max(0, screen[0] - (params.x + params.width));
+        int leftSpace = Math.max(0, params.x);
+        boolean toRight = rightSpace >= preferredWidth || rightSpace >= leftSpace;
+        int available = toRight ? rightSpace : leftSpace;
+        int panelWidth = available >= dp(180)
+                ? Math.min(preferredWidth, available) : preferredWidth;
+        quickPanelWindow.measure(
+                View.MeasureSpec.makeMeasureSpec(panelWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(Math.max(1, screen[1] - dp(16)), View.MeasureSpec.AT_MOST));
+        int panelHeight = Math.max(1, quickPanelWindow.getMeasuredHeight());
+        int panelX = toRight ? params.x + params.width : params.x - panelWidth;
+        panelX = Math.max(0, Math.min(panelX, Math.max(0, screen[0] - panelWidth)));
+        int panelY = Math.max(0, Math.min(params.y, Math.max(0, screen[1] - panelHeight)));
         quickPanelParams = new WindowManager.LayoutParams(
-                panelWidth, panelHeight,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                panelWidth, panelHeight, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
@@ -261,20 +275,26 @@ public class FloatingButtonService extends Service {
         quickPanelParams.x = panelX;
         quickPanelParams.y = panelY;
         try {
-            windowManager.addView(quickPanelView, quickPanelParams);
+            windowManager.addView(quickPanelWindow, quickPanelParams);
             quickPanelAttached = true;
             overlayView.pulse();
         } catch (Exception ignored) {
             quickPanelAttached = false;
+            quickPanelView = null;
+            quickPanelWindow = null;
+            quickPanelParams = null;
         }
     }
 
     private void removeQuickPanel() {
-        if (quickPanelAttached && quickPanelView != null) {
-            try { windowManager.removeView(quickPanelView); }
+        if (quickPanelAttached && quickPanelWindow != null) {
+            try { windowManager.removeView(quickPanelWindow); }
             catch (Exception ignored) { }
         }
+        panelInteracting = false;
         quickPanelAttached = false;
+        quickPanelView = null;
+        quickPanelWindow = null;
         quickPanelParams = null;
     }
 
@@ -285,7 +305,7 @@ public class FloatingButtonService extends Service {
                 Math.max(0, screen[0] - quickPanelParams.width)));
         quickPanelParams.y = Math.max(0, Math.min(quickPanelParams.y,
                 Math.max(0, screen[1] - quickPanelParams.height)));
-        try { windowManager.updateViewLayout(quickPanelView, quickPanelParams); }
+        try { windowManager.updateViewLayout(quickPanelWindow, quickPanelParams); }
         catch (Exception ignored) { }
     }
 
@@ -342,8 +362,8 @@ public class FloatingButtonService extends Service {
             header.addView(minimize, new LinearLayout.LayoutParams(dp(42), dp(38)));
 
             TextView hint = new TextView(FloatingButtonService.this);
-            hint.setText("Arraste pela barra superior. Toque automático dispara o Head Trick "
-                    + "a cada 650 ms enquanto ligado (via Shizuku).");
+            hint.setText("Arraste pela barra superior. Toque automático: intervalo de 1 s "
+                    + "após cada sequência (Shizuku).");
             hint.setTextColor(0xFFB8B8BE);
             hint.setTextSize(11);
             addView(hint);
@@ -390,6 +410,14 @@ public class FloatingButtonService extends Service {
             TextView label = panelLabel("Toque automático");
             row.addView(label, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            autoTapSwitch = new Switch(FloatingButtonService.this);
+            autoTapSwitch.setOnCheckedChangeListener((view, checked) -> {
+                prefs().edit().putBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, checked).apply();
+                if (overlayView != null) overlayView.reloadHeadTrickConfig();
+                if (checked) startAutoTap(); else stopAutoTap();
+            });
+            row.addView(autoTapSwitch);
+            LinearLayout fireRow = horizontalRow(6);
             Button fire = new Button(FloatingButtonService.this);
             fire.setText("Disparar");
             fire.setTextColor(Color.WHITE);
@@ -399,18 +427,8 @@ public class FloatingButtonService extends Service {
             fire.setOnClickListener(view -> {
                 if (overlayView != null) overlayView.fireHeadTrickNow();
             });
-            row.addView(fire, new LinearLayout.LayoutParams(dp(82), dp(38)));
-            autoTapSwitch = new Switch(FloatingButtonService.this);
-            autoTapSwitch.setOnCheckedChangeListener((view, checked) -> {
-                prefs().edit().putBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, checked).apply();
-                if (overlayView != null) overlayView.reloadHeadTrickConfig();
-                if (checked) {
-                    startAutoTap();
-                } else {
-                    stopAutoTap();
-                }
-            });
-            row.addView(autoTapSwitch);
+            fireRow.addView(fire, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
         }
 
         private Button sizeButton(String text) {
@@ -479,7 +497,7 @@ public class FloatingButtonService extends Service {
             if (autoTapSwitch != null) {
                 autoTapSwitch.setOnCheckedChangeListener(null);
                 autoTapSwitch.setChecked(currentPrefs.getBoolean(
-                        MainActivity.KEY_AUTO_TAP_ENABLED, true));
+                        MainActivity.KEY_AUTO_TAP_ENABLED, false));
                 autoTapSwitch.setOnCheckedChangeListener((view, checked) -> {
                     prefs().edit().putBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, checked).apply();
                     if (overlayView != null) overlayView.reloadHeadTrickConfig();
@@ -511,6 +529,7 @@ public class FloatingButtonService extends Service {
             if (quickPanelParams == null) return false;
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                     dragStartX = quickPanelParams.x;
                     dragStartY = quickPanelParams.y;
                     touchStartX = event.getRawX();
@@ -599,8 +618,8 @@ public class FloatingButtonService extends Service {
         private boolean capaFired = false;
         private boolean buttonLocked = false;
         private int buttonSizeDp = MainActivity.DEFAULT_BUTTON_SIZE_DP;
-        private boolean autoTapEnabled = true;
         private boolean injecting = false;
+        private boolean touching = false;
 
         OverlayView(int color) {
             super(FloatingButtonService.this);
@@ -625,7 +644,6 @@ public class FloatingButtonService extends Service {
             buttonLocked = prefs.getBoolean(MainActivity.KEY_BUTTON_LOCKED, false);
             buttonSizeDp = prefs.getInt(MainActivity.KEY_BUTTON_SIZE_DP,
                     MainActivity.DEFAULT_BUTTON_SIZE_DP);
-            autoTapEnabled = prefs.getBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, true);
             applyButtonSize();
             if (quickPanelView != null) quickPanelView.refreshFromPrefs();
         }
@@ -665,35 +683,41 @@ public class FloatingButtonService extends Service {
             params.y = Math.max(0, Math.min(params.y, maxY));
         }
 
-        /** Dispara o Head Trick quando o toque automático estiver ligado. */
-        private void fireHeadTrick() {
-            if (!autoTapEnabled) {
-                pulse();
+        /** Disparo manual independente da chave automática. */
+        private void fireHeadTrickNow() { fireHeadTrickNow(false, () -> {}); }
+
+        private void fireHeadTrickNow(boolean automatic, Runnable onComplete) {
+            if (injecting || !viewAttached) { onComplete.run(); return; }
+            if (!ShizukuHelper.isRemoteBound()) {
+                boolean ready = ShizukuHelper.isReady(FloatingButtonService.this);
+                if (ready) ShizukuHelper.bindRemoteService();
+                // Fallback visual; nenhum toque é injetado sem Shizuku.
+                if (!automatic) {
+                    pulse();
+                    Toast.makeText(FloatingButtonService.this, ready
+                            ? "Conectando ao Shizuku. Tente disparar novamente."
+                            : "Shizuku indisponível: apenas efeito visual.", Toast.LENGTH_SHORT).show();
+                }
+                onComplete.run();
                 return;
             }
-            fireHeadTrickNow();
-        }
-
-        /** Dispara o Head Trick imediatamente pelo atalho do painel. */
-        private void fireHeadTrickNow() {
             pulse();
-            if (ShizukuHelper.isRemoteBound()) {
-                int x = headTrickX;
-                int y = headTrickY;
-                if (x < 0 || y < 0) {
-                    int[] location = new int[2];
-                    getLocationOnScreen(location);
-                    x = location[0] + getWidth() / 2;
-                    y = location[1] + getHeight() / 2;
-                }
-                final int targetX = x;
-                final int targetY = y;
-                final int duration = headTrickDurationMs;
-                final int times = Math.max(1, Math.min(10, headTrickRepeat));
-                injectThroughOverlay(done -> ShizukuHelper.headTrickSequenceAsync(
-                        targetX, targetY, duration, times, done));
+            int x = headTrickX;
+            int y = headTrickY;
+            if (x < 0 || y < 0) {
+                int[] location = new int[2];
+                getLocationOnScreen(location);
+                x = location[0] + getWidth() / 2;
+                y = location[1] + getHeight() / 2;
             }
-            // Sem Shizuku: fallback gracioso — pulso visual + vibração, sem travar.
+            final int targetX = x, targetY = y;
+            final int generation = autoTapGeneration;
+            final java.util.function.BooleanSupplier canContinue = () -> !automatic
+                    || (autoTapRunning && generation == autoTapGeneration);
+            final int duration = headTrickDurationMs;
+            final int times = Math.max(1, Math.min(10, headTrickRepeat));
+            injectThroughOverlay(done -> ShizukuHelper.headTrickSequenceAsync(
+                    targetX, targetY, duration, times, canContinue, done), onComplete, canContinue);
         }
         /**
          * Modo 100% Capa: dispara via Shizuku um swipe rápido de baixo para cima,
@@ -703,6 +727,11 @@ public class FloatingButtonService extends Service {
         private void fireCapa() {
             pulse();
             if (!ShizukuHelper.isRemoteBound()) {
+                boolean ready = ShizukuHelper.isReady(FloatingButtonService.this);
+                if (ready) ShizukuHelper.bindRemoteService();
+                Toast.makeText(FloatingButtonService.this, ready
+                        ? "Conectando ao Shizuku. Repita o gesto."
+                        : "Shizuku indisponível: apenas efeito visual.", Toast.LENGTH_SHORT).show();
                 return;
             }
             int startX;
@@ -730,56 +759,56 @@ public class FloatingButtonService extends Service {
                     fromX, fromY, toX, toY, duration, done));
         }
 
-        /** Libera a área do overlay enquanto o Shizuku envia o toque ao app abaixo. */
+        /** Libera as janelas durante a injeção e restaura na thread principal. */
         private void injectThroughOverlay(java.util.function.Consumer<Runnable> submit) {
-            if (injecting || !viewAttached || overlayView != this || params == null) return;
-            injecting = true;
-            final int previousFlags = params.flags;
-            final float previousAlpha = params.alpha;
-            final boolean panelWasAttached = quickPanelAttached && quickPanelView != null;
-            final int previousPanelFlags = panelWasAttached && quickPanelParams != null
-                    ? quickPanelParams.flags : 0;
-            final float previousPanelAlpha = panelWasAttached && quickPanelParams != null
-                    ? quickPanelParams.alpha : 1f;
-            Runnable restore = () -> {
-                // O callback do Shizuku pode vir fora da main thread: sempre voltar aqui.
-                mainHandler.post(() -> {
-                    injecting = false;
-                    if (!viewAttached || overlayView != this || params == null) return;
-                    params.flags = previousFlags;
-                    params.alpha = previousAlpha;
-                    try { windowManager.updateViewLayout(this, params); }
-                    catch (Exception ignored) { }
-                    if (panelWasAttached && quickPanelAttached
-                            && quickPanelView != null && quickPanelParams != null) {
-                        quickPanelParams.flags = previousPanelFlags;
-                        quickPanelParams.alpha = previousPanelAlpha;
-                        try { windowManager.updateViewLayout(quickPanelView, quickPanelParams); }
-                        catch (Exception ignored) { }
-                    }
-                });
-            };
-            params.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            params.alpha = 0f;
-            if (panelWasAttached && quickPanelParams != null) {
-                quickPanelParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-                quickPanelParams.alpha = 0f;
-                try { windowManager.updateViewLayout(quickPanelView, quickPanelParams); }
-                catch (Exception ignored) { }
-            }
-            try {
-                windowManager.updateViewLayout(this, params);
-            } catch (Exception e) {
-                restore.run();
+            injectThroughOverlay(submit, () -> {}, () -> true);
+        }
+
+        private void injectThroughOverlay(java.util.function.Consumer<Runnable> submit,
+                                          Runnable completed,
+                                          java.util.function.BooleanSupplier canContinue) {
+            if (injecting || !viewAttached || overlayView != this || params == null) {
+                completed.run();
                 return;
             }
-            postDelayed(() -> {
-                if (!viewAttached || overlayView != this) {
-                    restore.run();
-                    return;
+            injecting = true;
+            final WindowManager.LayoutParams buttonParams = params;
+            final int previousFlags = buttonParams.flags;
+            final float previousAlpha = buttonParams.alpha;
+            final ScrollView panel = quickPanelAttached ? quickPanelWindow : null;
+            final WindowManager.LayoutParams panelParams = panel != null ? quickPanelParams : null;
+            final int previousPanelFlags = panelParams != null ? panelParams.flags : 0;
+            final float previousPanelAlpha = panelParams != null ? panelParams.alpha : 1f;
+            Runnable restore = () -> mainHandler.post(() -> {
+                injecting = false;
+                if (viewAttached && overlayView == this && params == buttonParams) {
+                    buttonParams.flags = previousFlags;
+                    buttonParams.alpha = previousAlpha;
+                    try { windowManager.updateViewLayout(this, buttonParams); } catch (Exception ignored) { }
                 }
-                try { submit.accept(restore); }
-                catch (Exception e) { restore.run(); }
+                if (panel != null && quickPanelAttached && quickPanelWindow == panel
+                        && quickPanelParams == panelParams) {
+                    panelParams.flags = previousPanelFlags;
+                    panelParams.alpha = previousPanelAlpha;
+                    try { windowManager.updateViewLayout(panel, panelParams); } catch (Exception ignored) { }
+                }
+                completed.run();
+            });
+            buttonParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            buttonParams.alpha = 0f;
+            try {
+                if (panelParams != null) {
+                    panelParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                    panelParams.alpha = 0f;
+                    windowManager.updateViewLayout(panel, panelParams);
+                }
+                windowManager.updateViewLayout(this, buttonParams);
+            } catch (Exception e) { restore.run(); return; }
+            mainHandler.postDelayed(() -> {
+                if (!viewAttached || overlayView != this || !canContinue.getAsBoolean()) {
+                    restore.run(); return;
+                }
+                try { submit.accept(restore); } catch (Exception e) { restore.run(); }
             }, 50);
         }
 
@@ -791,6 +820,7 @@ public class FloatingButtonService extends Service {
         private boolean onDragTouch(MotionEvent event) {
             switch (event.getAction()) {
                 case MotionEvent.ACTION_DOWN:
+                    touching = true;
                     initialX = params.x;
                     initialY = params.y;
                     initialTouchX = event.getRawX();
@@ -819,6 +849,7 @@ public class FloatingButtonService extends Service {
                     }
                     return true;
                 case MotionEvent.ACTION_CANCEL:
+                    touching = false;
                     capaFired = false;
                     clampOverlayToScreen();
                     try {
@@ -827,6 +858,7 @@ public class FloatingButtonService extends Service {
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
+                    touching = false;
                     float finalDx = event.getRawX() - initialTouchX;
                     float finalDy = event.getRawY() - initialTouchY;
                     if (capaEnabled && !capaFired && finalDy < -dp(28)

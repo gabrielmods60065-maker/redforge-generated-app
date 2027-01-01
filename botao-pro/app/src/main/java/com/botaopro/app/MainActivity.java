@@ -346,7 +346,7 @@ public class MainActivity extends Activity {
         shizukuHelp.setText("Com o Shizuku rodando, o botão Head Trick dispara o toque "
                 + "pelo shell privilegiado (input tap/swipe), sem root. "
                 + "No botão flutuante, toque rápido abre o painel; use o atalho "
-                + "Toque automático dentro dele para disparar o Head Trick a cada 650 ms "
+                + "Toque automático dentro dele para repetir o Head Trick com pausa de 1 segundo "
                 + "enquanto estiver ligado. "
                 + "Para ativar: instale o Shizuku, inicie o serviço (Depuração sem fio no "
                 + "Android 11+) e autorize este app. Sem Shizuku, o botão flutuante segue "
@@ -552,6 +552,7 @@ public class MainActivity extends Activity {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 int sizeDp = MIN_BUTTON_SIZE_DP + progress;
                 buttonSizeValue.setText(sizeDp + " dp");
+                if (!fromUser || syncingFromPrefs) return;
                 prefs.edit().putInt(KEY_BUTTON_SIZE_DP, sizeDp).apply();
                 if (prefs.getBoolean(KEY_ACTIVE, false)) {
                     sendButtonSettingsUpdate();
@@ -581,6 +582,7 @@ public class MainActivity extends Activity {
         lockSwitch = new Switch(this);
         lockSwitch.setChecked(prefs.getBoolean(KEY_BUTTON_LOCKED, false));
         lockSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (syncingFromPrefs) return;
             prefs.edit().putBoolean(KEY_BUTTON_LOCKED, isChecked).apply();
             if (prefs.getBoolean(KEY_ACTIVE, false)) {
                 sendButtonSettingsUpdate();
@@ -735,7 +737,7 @@ public class MainActivity extends Activity {
                 : "";
         headTrickInfoText.setText("Head Trick — " + position
                 + " · duração " + duration + " ms · repetições " + repeat + "\n"
-                + (prefs.getBoolean(KEY_AUTO_TAP_ENABLED, true)
+                + (prefs.getBoolean(KEY_AUTO_TAP_ENABLED, false)
                         ? "Toque automático LIGADO" : "Toque automático desligado")
                 + "\n"
                 + (capaOn ? "🎯 100% Capa LIGADO" : "100% Capa desligado")
@@ -753,7 +755,9 @@ public class MainActivity extends Activity {
         }
         boolean locked = prefs.getBoolean(KEY_BUTTON_LOCKED, false);
         if (lockSwitch.isChecked() != locked) {
-            lockSwitch.setChecked(locked);
+            boolean previous = syncingFromPrefs;
+            syncingFromPrefs = true;
+            try { lockSwitch.setChecked(locked); } finally { syncingFromPrefs = previous; }
         }
     }
 
