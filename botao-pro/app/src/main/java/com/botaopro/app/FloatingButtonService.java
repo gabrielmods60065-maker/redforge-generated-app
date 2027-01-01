@@ -363,8 +363,8 @@ public class FloatingButtonService extends Service {
             header.addView(minimize, new LinearLayout.LayoutParams(dp(42), dp(38)));
 
             TextView hint = new TextView(FloatingButtonService.this);
-            hint.setText("Arraste pela barra superior. Toque automático: intervalo de 1 s "
-                    + "após cada sequência (Shizuku).");
+            hint.setText("Arraste pela barra superior. HEAD TRICK REAL injeta o swipe "
+                    + "de verdade pelo Shizuku — sem Shizuku, nada é injetado.");
             hint.setTextColor(0xFFB8B8BE);
             hint.setTextSize(11);
             addView(hint);
@@ -421,16 +421,17 @@ public class FloatingButtonService extends Service {
             row.addView(autoTapSwitch);
             LinearLayout fireRow = horizontalRow(6);
             Button fire = new Button(FloatingButtonService.this);
-            fire.setText("Disparar");
+            fire.setText("🎯 HEAD TRICK REAL — 100% CAPA (Shizuku)");
             fire.setTextColor(Color.WHITE);
             fire.setAllCaps(false);
-            fire.setTextSize(12);
+            fire.setTextSize(13);
+            fire.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             fire.setBackground(panelBackground(accent, 255));
             fire.setOnClickListener(view -> {
-                if (overlayView != null) overlayView.fireHeadTrickNow();
+                if (overlayView != null) overlayView.fireHeadTrickReal();
             });
             fireRow.addView(fire, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
         }
 
         private Button sizeButton(String text) {
@@ -756,22 +757,66 @@ public class FloatingButtonService extends Service {
         /** Disparo manual independente da chave automática. */
         private void fireHeadTrickNow() { fireHeadTrickNow(false, () -> {}); }
 
+        /**
+         * HEAD TRICK REAL 100% CAPA — sem simulação.
+         * Injeta um swipe real de baixo para cima via Shizuku
+         * (`input swipe` no shell privilegiado, UID shell/root).
+         * Sem Shizuku conectado, NADA é injetado: só o aviso é exibido.
+         * O Toast de sucesso só aparece quando o comando retorna código 0.
+         */
+        private void fireHeadTrickReal() {
+            if (!viewAttached) return;
+            if (!ShizukuHelper.isRemoteBound()) {
+                boolean ready = ShizukuHelper.isReady(FloatingButtonService.this);
+                if (ready) ShizukuHelper.bindRemoteService();
+                Toast.makeText(FloatingButtonService.this, ready
+                        ? "Conectando ao Shizuku… toque de novo em 1 segundo. Nenhum toque foi injetado ainda."
+                        : "Shizuku não conectado: nenhum toque foi injetado. Conecte o Shizuku e tente de novo.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            int startX;
+            int startY;
+            int endX;
+            int endY;
+            if (capaEndX >= 0 && capaEndY >= 0) {
+                endX = capaEndX;
+                endY = capaEndY;
+                startX = endX;
+                startY = endY + Math.max(1, capaHeightPx);
+            } else {
+                int[] location = new int[2];
+                getLocationOnScreen(location);
+                startX = location[0] + getWidth() / 2;
+                startY = location[1] + getHeight() / 2;
+                endX = startX;
+                endY = Math.max(0, startY - Math.max(1, capaHeightPx));
+            }
+            int duration = Math.max(1, capaDurationMs);
+            final int fromX = startX, fromY = startY, toX = endX, toY = endY;
+            injectThroughOverlay(done -> ShizukuHelper.injectCapaRealAsync(
+                    fromX, fromY, toX, toY, duration,
+                    (success, message) -> {
+                        Toast.makeText(FloatingButtonService.this, message,
+                                success ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+                        done.run();
+                    }));
+        }
+
         private void fireHeadTrickNow(boolean automatic, Runnable onComplete) {
             if (injecting || !viewAttached) { onComplete.run(); return; }
             if (!ShizukuHelper.isRemoteBound()) {
                 boolean ready = ShizukuHelper.isReady(FloatingButtonService.this);
                 if (ready) ShizukuHelper.bindRemoteService();
-                // Fallback visual; nenhum toque é injetado sem Shizuku.
+                // Sem Shizuku: nenhum toque é injetado (sem simulação visual).
                 if (!automatic) {
-                    pulse();
                     Toast.makeText(FloatingButtonService.this, ready
                             ? "Conectando ao Shizuku. Tente disparar novamente."
-                            : "Shizuku indisponível: apenas efeito visual.", Toast.LENGTH_SHORT).show();
+                            : "Shizuku não conectado: nenhum toque foi injetado.", Toast.LENGTH_LONG).show();
                 }
                 onComplete.run();
                 return;
             }
-            pulse();
             int x = headTrickX;
             int y = headTrickY;
             if (x < 0 || y < 0) {
@@ -791,17 +836,16 @@ public class FloatingButtonService extends Service {
         }
         /**
          * Modo 100% Capa: dispara via Shizuku um swipe rápido de baixo para cima,
-         * terminando na altura da capa (ponto final configurável). Sem Shizuku,
-         * fica só no pulso visual (fallback gracioso, sem travar).
+         * terminando na altura da capa (ponto final configurável). Injeção
+         * real via shell do Shizuku; sem Shizuku, nada é injetado (sem simulação).
          */
         private void fireCapa() {
-            pulse();
             if (!ShizukuHelper.isRemoteBound()) {
                 boolean ready = ShizukuHelper.isReady(FloatingButtonService.this);
                 if (ready) ShizukuHelper.bindRemoteService();
                 Toast.makeText(FloatingButtonService.this, ready
                         ? "Conectando ao Shizuku. Repita o gesto."
-                        : "Shizuku indisponível: apenas efeito visual.", Toast.LENGTH_SHORT).show();
+                        : "Shizuku não conectado: nenhum toque foi injetado.", Toast.LENGTH_LONG).show();
                 return;
             }
             int startX;

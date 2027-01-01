@@ -46,6 +46,11 @@ public class ShizukuHelper {
         void onStatusChanged(Status status, String message);
     }
 
+    /** Resultado real de uma injeção: sucesso só quando o comando `input` retorna 0. */
+    public interface InjectCallback {
+        void onResult(boolean success, String message);
+    }
+
     private static volatile IHeadTrickService remoteService;
     private static volatile boolean binding = false;
     private static Listener listener;
@@ -325,7 +330,7 @@ public class ShizukuHelper {
 
     /** Executa o gesto e avisa a thread principal quando o comando terminar. */
     public static void capaSwipeAsync(int x1, int y1, int x2, int y2,
-                                       int durationMs, Runnable onComplete) {
+                                      int durationMs, Runnable onComplete) {
         EXECUTOR.execute(() -> {
             try {
                 IHeadTrickService service = remoteService;
@@ -337,6 +342,67 @@ public class ShizukuHelper {
             } finally {
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
             }
+        });
+    }
+
+    /**
+     * Head Trick REAL 100% Capa: injeta um swipe de baixo para cima pelo
+     * UserService do Shizuku (`input swipe` no shell privilegiado).
+     * O callback só reporta sucesso quando o comando retorna código 0 —
+     * sem Shizuku conectado, nada é injetado e o callback recebe a falha.
+     */
+    public static void injectCapaRealAsync(int x1, int y1, int x2, int y2,
+                                           int durationMs, InjectCallback callback) {
+        EXECUTOR.execute(() -> {
+            boolean ok = false;
+            String message;
+            try {
+                IHeadTrickService service = remoteService;
+                if (service == null) {
+                    message = "Shizuku não conectado — nenhum toque foi injetado.";
+                } else {
+                    ok = service.swipe(x1, y1, x2, y2, Math.max(1, durationMs));
+                    message = ok
+                            ? "Head Trick real disparado: swipe " + x1 + "," + y1
+                                    + " → " + x2 + "," + y2 + " (" + Math.max(1, durationMs) + " ms)"
+                            : "O comando input swipe retornou erro no shell do Shizuku.";
+                }
+            } catch (RemoteException e) {
+                remoteService = null;
+                notifyStatus();
+                message = "Falha na comunicação com o Shizuku — reconecte e tente de novo.";
+            }
+            final boolean success = ok;
+            final String resultMessage = message;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                    () -> callback.onResult(success, resultMessage));
+        });
+    }
+
+    /** Toque (tap) real pelo Shizuku, com callback de sucesso/erro. */
+    public static void injectTapRealAsync(int x, int y, InjectCallback callback) {
+        EXECUTOR.execute(() -> {
+            boolean ok = false;
+            String message;
+            try {
+                IHeadTrickService service = remoteService;
+                if (service == null) {
+                    message = "Shizuku não conectado — nenhum toque foi injetado.";
+                } else {
+                    ok = service.tap(x, y);
+                    message = ok
+                            ? "Toque real disparado em " + x + ", " + y
+                            : "O comando input tap retornou erro no shell do Shizuku.";
+                }
+            } catch (RemoteException e) {
+                remoteService = null;
+                notifyStatus();
+                message = "Falha na comunicação com o Shizuku — reconecte e tente de novo.";
+            }
+            final boolean success = ok;
+            final String resultMessage = message;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                    () -> callback.onResult(success, resultMessage));
         });
     }
 

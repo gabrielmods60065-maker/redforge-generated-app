@@ -69,8 +69,8 @@ jobs:
       - name: Publish GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: botao-pro-v1.6
-          name: Botão PRO v1.6
+          tag_name: botao-pro-v1.7
+          name: Botão PRO v1.7
           body: |
             APK instalável do Botão PRO.
 
@@ -82,9 +82,14 @@ jobs:
             Flutuante", cartão "Tamanho e Posição" com slider "Tamanho do
             Botão" (40–150dp), slider "Opacidade" e chave "Travar Posição",
             e cartão "Aparência" com a cor da borda e do centro do botão.
-            O painel flutuante (toque rápido) tem tamanho +/-, opacidade,
-            travar/destravar e minimizar. Suporte opcional ao Shizuku
-            (Head Trick e Modo 100% Capa) sem quebrar o uso básico.
+
+            HEAD TRICK REAL 100% CAPA via Shizuku (v1.7): botão dedicado
+            no painel flutuante e na tela principal que injeta um swipe
+            real de baixo para cima (`input swipe` no UserService do
+            Shizuku, shell privilegiado). Sem simulação: o sucesso só é
+            anunciado quando o comando retorna código 0; sem Shizuku
+            conectado, nenhum toque é injetado e só o aviso aparece.
+            O botão flutuante básico segue funcionando sem Shizuku.
           files: botao-pro/app/build/outputs/apk/release/app-release.apk
         env:
           GITHUB_TOKEN: ${{ github.token }}

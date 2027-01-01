@@ -435,22 +435,24 @@ public class MainActivity extends Activity {
         shizukuCard.addView(headTrickConfigButton, htBtnLp);
 
         Button testButton = new Button(this);
-        testButton.setText("Testar Head Trick agora");
+        testButton.setText("🎯 HEAD TRICK REAL — disparar toque agora");
         testButton.setTextColor(Color.WHITE);
         testButton.setAllCaps(false);
         testButton.setTextSize(14);
-        testButton.setBackground(rounded(0xFF2A2A2E, 12));
+        testButton.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        testButton.setBackground(rounded(0xFFE30613, 12));
         testButton.setOnClickListener(v -> testHeadTrick());
         LinearLayout.LayoutParams testLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
         testLp.topMargin = dp(10);
         shizukuCard.addView(testButton, testLp);
         Button capaTestButton = new Button(this);
-        capaTestButton.setText("🎯 Testar 100% Capa agora");
+        capaTestButton.setText("🎯 100% CAPA REAL — disparar swipe agora");
         capaTestButton.setTextColor(Color.WHITE);
         capaTestButton.setAllCaps(false);
         capaTestButton.setTextSize(14);
-        capaTestButton.setBackground(rounded(0xFF2A2A2E, 12));
+        capaTestButton.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        capaTestButton.setBackground(rounded(0xFFE30613, 12));
         capaTestButton.setOnClickListener(v -> testCapa());
         LinearLayout.LayoutParams capaTestLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
@@ -854,14 +856,32 @@ public class MainActivity extends Activity {
         }
         int duration = prefs.getInt(KEY_HT_DURATION, 90);
         int repeat = Math.max(1, Math.min(10, prefs.getInt(KEY_HT_REPEAT, 1)));
-        for (int i = 0; i < repeat; i++) {
-            if (duration <= 0) {
-                ShizukuHelper.tapAsync(x, y);
+        // Disparo REAL com confirmação: o sucesso só é anunciado quando o
+        // comando `input` retorna código 0 no shell do Shizuku.
+        final int targetX = x, targetY = y, targetDuration = duration, targetRepeat = repeat;
+        java.util.concurrent.atomic.AtomicInteger remaining =
+                new java.util.concurrent.atomic.AtomicInteger(targetRepeat);
+        java.util.concurrent.atomic.AtomicInteger failures =
+                new java.util.concurrent.atomic.AtomicInteger(0);
+        for (int i = 0; i < targetRepeat; i++) {
+            ShizukuHelper.InjectCallback callback = (success, message) -> {
+                if (!success) failures.incrementAndGet();
+                if (remaining.decrementAndGet() == 0) {
+                    if (failures.get() == 0) {
+                        toast("✅ Head Trick REAL disparado em " + targetX + ", " + targetY
+                                + " (" + targetRepeat + "x, " + targetDuration + " ms)");
+                    } else {
+                        toast("❌ Falha na injeção pelo Shizuku — nenhum toque garantido.");
+                    }
+                }
+            };
+            if (targetDuration <= 0) {
+                ShizukuHelper.injectTapRealAsync(targetX, targetY, callback);
             } else {
-                ShizukuHelper.swipeAsync(x, y, x, y, duration);
+                ShizukuHelper.injectCapaRealAsync(targetX, targetY, targetX, targetY,
+                        targetDuration, callback);
             }
         }
-        toast("Head Trick disparado pelo Shizuku em " + x + ", " + y);
     }
 
     private void testCapa() {
@@ -888,8 +908,12 @@ public class MainActivity extends Activity {
         }
         startX = endX;
         startY = endY + height;
-        ShizukuHelper.swipeAsync(startX, startY, endX, endY, duration);
-        toast("100% Capa disparado: " + startX + ", " + startY + " → " + endX + ", " + endY);
+        final int fromX = startX, fromY = startY, toX = endX, toY = endY;
+        ShizukuHelper.injectCapaRealAsync(fromX, fromY, toX, toY, duration,
+                (success, message) -> toast(success
+                        ? "✅ 100% CAPA REAL: swipe " + fromX + "," + fromY
+                                + " → " + toX + "," + toY + " injetado pelo Shizuku"
+                        : "❌ " + message));
     }
 
     private void showHeadTrickConfigDialog() {
