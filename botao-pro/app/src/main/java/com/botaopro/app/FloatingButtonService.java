@@ -180,6 +180,12 @@ public class FloatingButtonService extends Service {
         private int headTrickY = -1;
         private int headTrickDurationMs = 90;
         private int headTrickRepeat = 1;
+        private boolean capaEnabled = true;
+        private int capaHeightPx = 220;
+        private int capaDurationMs = 80;
+        private int capaEndX = -1;
+        private int capaEndY = -1;
+        private boolean capaFired = false;
 
         OverlayView(int color) {
             super(FloatingButtonService.this);
@@ -196,6 +202,11 @@ public class FloatingButtonService extends Service {
             headTrickY = prefs.getInt(MainActivity.KEY_HT_Y, -1);
             headTrickDurationMs = prefs.getInt(MainActivity.KEY_HT_DURATION, 90);
             headTrickRepeat = prefs.getInt(MainActivity.KEY_HT_REPEAT, 1);
+            capaEnabled = prefs.getBoolean(MainActivity.KEY_CAPA_ENABLED, true);
+            capaHeightPx = prefs.getInt(MainActivity.KEY_CAPA_HEIGHT, 220);
+            capaDurationMs = prefs.getInt(MainActivity.KEY_CAPA_DURATION, 80);
+            capaEndX = prefs.getInt(MainActivity.KEY_CAPA_END_X, -1);
+            capaEndY = prefs.getInt(MainActivity.KEY_CAPA_END_Y, -1);
         }
 
         /** Dispara o Head Trick: via Shizuku quando disponível; senão, só o pulso visual. */
@@ -221,6 +232,38 @@ public class FloatingButtonService extends Service {
             }
             // Sem Shizuku: fallback gracioso — pulso visual + vibração, sem travar.
         }
+        /**
+         * Modo 100% Capa: dispara via Shizuku um swipe rápido de baixo para cima,
+         * terminando na altura da capa (ponto final configurável). Sem Shizuku,
+         * fica só no pulso visual (fallback gracioso, sem travar).
+         */
+        private void fireCapa() {
+            pulse();
+            if (!ShizukuHelper.isRemoteBound()) {
+                return;
+            }
+            int startX;
+            int startY;
+            int endX;
+            int endY;
+            if (capaEndX >= 0 && capaEndY >= 0) {
+                // Ponto final fixo configurado pelo usuário.
+                endX = capaEndX;
+                endY = capaEndY;
+                startX = endX;
+                startY = endY + Math.max(1, capaHeightPx);
+            } else {
+                // Começa no centro do botão flutuante e sobe até a altura da capa.
+                int[] location = new int[2];
+                getLocationOnScreen(location);
+                startX = location[0] + getWidth() / 2;
+                startY = location[1] + getHeight() / 2;
+                endX = startX;
+                endY = Math.max(0, startY - Math.max(1, capaHeightPx));
+            }
+            int duration = Math.max(1, capaDurationMs);
+            ShizukuHelper.swipeAsync(startX, startY, endX, endY, duration);
+        }
 
         void setAccent(int color) {
             accent = color;
@@ -235,8 +278,18 @@ public class FloatingButtonService extends Service {
                     initialTouchX = event.getRawX();
                     initialTouchY = event.getRawY();
                     touchDownTime = System.currentTimeMillis();
+                    capaFired = false;
                     return true;
                 case MotionEvent.ACTION_MOVE:
+                    // Arrastar para cima = 100% capa (dispara uma vez por gesto).
+                    if (capaEnabled && !capaFired) {
+                        float dy = event.getRawY() - initialTouchY;
+                        float dx = event.getRawX() - initialTouchX;
+                        if (dy < -dp(28) && Math.abs(dy) > Math.abs(dx) * 1.5f) {
+                            capaFired = true;
+                            fireCapa();
+                        }
+                    }
                     params.x = (int) (initialX + (event.getRawX() - initialTouchX));
                     params.y = (int) (initialY + (event.getRawY() - initialTouchY));
                     try {
@@ -248,7 +301,7 @@ public class FloatingButtonService extends Service {
                     float moved = Math.abs(event.getRawX() - initialTouchX)
                             + Math.abs(event.getRawY() - initialTouchY);
                     long pressedFor = System.currentTimeMillis() - touchDownTime;
-                    if (moved < dp(12) && pressedFor < 350) {
+                    if (moved < dp(12) && pressedFor < 350 && !capaFired) {
                         fireHeadTrick();
                     }
                     return true;

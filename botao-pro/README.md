@@ -56,3 +56,22 @@ No card "Shizuku · Head Trick" da tela principal:
 
 Observação: o Shizuku precisa ser reiniciado a cada reinicialização do celular
 (sem root/ADB). É o comportamento padrão do próprio Shizuku.
+
+## Modo 100% Capa (v1.2)
+
+Com o Shizuku conectado, arrastar **para cima** a partir do botão flutuante
+dispara o 100% Capa: um `input swipe` rápido e curto de baixo para cima,
+terminando na altura da capa — pensado para a mira subir direto na cabeça.
+O gesto dispara uma vez por arrastada; o toque curto continua disparando o
+Head Trick normal. Sem Shizuku, fica só o pulso visual (fallback).
+
+- Liga/desliga no interruptor **Modo 100% Capa** do card "Shizuku · Head Trick"
+  na tela principal (vem ligado por padrão).
+- Ajustes em **Configurar Head Trick + 100% Capa**: altura da subida em pixels
+  (padrão 220), duração do swipe em ms (padrão 80 ms, rápido) e ponto final
+  X/Y fixo opcional (vazio = termina a altura configurada acima do centro do
+  botão flutuante).
+- **Testar 100% Capa agora** dispara o gesto na hora para conferir a mira.
+
+O Gofile continua sendo só o canal de download do APK — o app não abre o
+Gofile sozinho.

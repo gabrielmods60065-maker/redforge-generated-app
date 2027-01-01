@@ -38,6 +38,11 @@ public class MainActivity extends Activity {
     public static final String KEY_HT_Y = "head_trick_y";
     public static final String KEY_HT_DURATION = "head_trick_duration_ms";
     public static final String KEY_HT_REPEAT = "head_trick_repeat";
+    public static final String KEY_CAPA_ENABLED = "capa_enabled";
+    public static final String KEY_CAPA_HEIGHT = "capa_height_px";
+    public static final String KEY_CAPA_DURATION = "capa_duration_ms";
+    public static final String KEY_CAPA_END_X = "capa_end_x";
+    public static final String KEY_CAPA_END_Y = "capa_end_y";
 
     private static final int[] THEME_COLORS = {
             0xFFE30613, 0xFFD64533, 0xFFD6336C, 0xFF9333B8, 0xFF6C3FB8, 0xFF2F4FB2,
@@ -54,6 +59,7 @@ public class MainActivity extends Activity {
     private boolean updatingSwitch = false;
     private TextView shizukuStatusText;
     private TextView headTrickInfoText;
+    private Switch capaSwitch;
     private final ShizukuHelper.Listener SHIZUKU_LISTENER = (status, message) ->
             runOnUiThread(() -> refreshShizukuUi(status));
 
@@ -344,8 +350,38 @@ public class MainActivity extends Activity {
         shizukuBtnLp.topMargin = dp(12);
         shizukuCard.addView(shizukuButton, shizukuBtnLp);
 
+        LinearLayout capaRow = new LinearLayout(this);
+        capaRow.setOrientation(LinearLayout.HORIZONTAL);
+        capaRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams capaRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        capaRowLp.topMargin = dp(12);
+        shizukuCard.addView(capaRow, capaRowLp);
+
+        TextView capaLabel = new TextView(this);
+        capaLabel.setText("🎯  Modo 100% Capa — arrastar para cima dispara a capa");
+        capaLabel.setTextColor(Color.WHITE);
+        capaLabel.setTextSize(14);
+        capaLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        capaRow.addView(capaLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        capaSwitch = new Switch(this);
+        capaSwitch.setChecked(prefs.getBoolean(KEY_CAPA_ENABLED, true));
+        capaSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            prefs.edit().putBoolean(KEY_CAPA_ENABLED, isChecked).apply();
+            refreshHeadTrickInfo();
+            if (prefs.getBoolean(KEY_ACTIVE, false)) {
+                Intent intent = new Intent(this, FloatingButtonService.class);
+                intent.setAction(FloatingButtonService.ACTION_UPDATE_HEAD_TRICK);
+                startServiceCompat(intent);
+            }
+            toast(isChecked ? "Modo 100% Capa ligado." : "Modo 100% Capa desligado.");
+        });
+        capaRow.addView(capaSwitch);
+
         Button headTrickConfigButton = new Button(this);
-        headTrickConfigButton.setText("Configurar Head Trick (posição e duração)");
+        headTrickConfigButton.setText("Configurar Head Trick + 100% Capa");
         headTrickConfigButton.setTextColor(Color.WHITE);
         headTrickConfigButton.setAllCaps(false);
         headTrickConfigButton.setTextSize(14);
@@ -369,6 +405,17 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
         testLp.topMargin = dp(10);
         shizukuCard.addView(testButton, testLp);
+        Button capaTestButton = new Button(this);
+        capaTestButton.setText("🎯 Testar 100% Capa agora");
+        capaTestButton.setTextColor(Color.WHITE);
+        capaTestButton.setAllCaps(false);
+        capaTestButton.setTextSize(14);
+        capaTestButton.setBackground(rounded(0xFF2A2A2E, 12));
+        capaTestButton.setOnClickListener(v -> testCapa());
+        LinearLayout.LayoutParams capaTestLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        capaTestLp.topMargin = dp(10);
+        shizukuCard.addView(capaTestButton, capaTestLp);
 
         // ---------- Premium ----------
         Button premiumButton = new Button(this);
@@ -550,8 +597,18 @@ public class MainActivity extends Activity {
         String position = (x < 0 || y < 0)
                 ? "posição: centro do botão flutuante"
                 : "posição: " + x + ", " + y;
+        boolean capaOn = prefs.getBoolean(KEY_CAPA_ENABLED, true);
+        int capaHeight = prefs.getInt(KEY_CAPA_HEIGHT, 220);
+        int capaDuration = prefs.getInt(KEY_CAPA_DURATION, 80);
+        int capaEndX = prefs.getInt(KEY_CAPA_END_X, -1);
+        int capaEndY = prefs.getInt(KEY_CAPA_END_Y, -1);
+        String capaEnd = (capaEndX >= 0 && capaEndY >= 0)
+                ? " · fim fixo " + capaEndX + ", " + capaEndY
+                : "";
         headTrickInfoText.setText("Head Trick — " + position
-                + " · duração " + duration + " ms · repetições " + repeat);
+                + " · duração " + duration + " ms · repetições " + repeat + "\n"
+                + (capaOn ? "🎯 100% Capa LIGADO" : "100% Capa desligado")
+                + " · subida " + capaHeight + " px · " + capaDuration + " ms" + capaEnd);
     }
 
     private void testHeadTrick() {
@@ -582,6 +639,34 @@ public class MainActivity extends Activity {
             }
         }
         toast("Head Trick disparado pelo Shizuku em " + x + ", " + y);
+    }
+
+    private void testCapa() {
+        if (!ShizukuHelper.isRemoteBound()) {
+            if (ShizukuHelper.isReady(this)) {
+                ShizukuHelper.bindRemoteService();
+                toast("Conectando ao Shizuku… toque de novo em 1 segundo.");
+            } else {
+                toast("Shizuku não conectado — toque em Conectar/autorizar o Shizuku.");
+                ShizukuHelper.refreshStatus(this);
+            }
+            return;
+        }
+        int height = Math.max(1, prefs.getInt(KEY_CAPA_HEIGHT, 220));
+        int duration = Math.max(1, prefs.getInt(KEY_CAPA_DURATION, 80));
+        int endX = prefs.getInt(KEY_CAPA_END_X, -1);
+        int endY = prefs.getInt(KEY_CAPA_END_Y, -1);
+        int startX;
+        int startY;
+        if (endX < 0 || endY < 0) {
+            DisplayMetrics metrics = getResources().getDisplayMetrics();
+            endX = metrics.widthPixels / 2;
+            endY = Math.max(0, metrics.heightPixels / 2 - height);
+        }
+        startX = endX;
+        startY = endY + height;
+        ShizukuHelper.swipeAsync(startX, startY, endX, endY, duration);
+        toast("100% Capa disparado: " + startX + ", " + startY + " → " + endX + ", " + endY);
     }
 
     private void showHeadTrickConfigDialog() {
@@ -645,6 +730,88 @@ public class MainActivity extends Activity {
         repeatLabelLp.topMargin = dp(10);
         form.addView(repeatLabel, repeatLabelLp);
 
+        // ----- Modo 100% Capa -----
+        TextView capaTitle = new TextView(this);
+        capaTitle.setText("🎯 Modo 100% Capa (arrastar para cima no botão flutuante)");
+        capaTitle.setTextColor(Color.DKGRAY);
+        capaTitle.setTextSize(14);
+        capaTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams capaTitleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        capaTitleLp.topMargin = dp(16);
+        form.addView(capaTitle, capaTitleLp);
+
+        TextView capaHeightLabel = new TextView(this);
+        int savedCapaHeight = prefs.getInt(KEY_CAPA_HEIGHT, 220);
+        capaHeightLabel.setText("Altura da subida da capa: " + savedCapaHeight + " px");
+        capaHeightLabel.setTextColor(Color.DKGRAY);
+        capaHeightLabel.setTextSize(13);
+        LinearLayout.LayoutParams capaHeightLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        capaHeightLp.topMargin = dp(10);
+        form.addView(capaHeightLabel, capaHeightLp);
+
+        SeekBar capaHeightBar = new SeekBar(this);
+        capaHeightBar.setMax(600);
+        capaHeightBar.setProgress(Math.max(20, Math.min(600, savedCapaHeight)));
+        capaHeightBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                capaHeightLabel.setText("Altura da subida da capa: " + progress + " px");
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        form.addView(capaHeightBar);
+
+        TextView capaDurationLabel = new TextView(this);
+        int savedCapaDuration = prefs.getInt(KEY_CAPA_DURATION, 80);
+        capaDurationLabel.setText("Duração do swipe da capa: " + savedCapaDuration + " ms");
+        capaDurationLabel.setTextColor(Color.DKGRAY);
+        capaDurationLabel.setTextSize(13);
+        LinearLayout.LayoutParams capaDurationLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        capaDurationLp.topMargin = dp(10);
+        form.addView(capaDurationLabel, capaDurationLp);
+
+        SeekBar capaDurationBar = new SeekBar(this);
+        capaDurationBar.setMax(300);
+        capaDurationBar.setProgress(Math.max(10, Math.min(300, savedCapaDuration)));
+        capaDurationBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                capaDurationLabel.setText("Duração do swipe da capa: " + progress + " ms");
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        form.addView(capaDurationBar);
+
+        TextView capaEndLabel = new TextView(this);
+        capaEndLabel.setText("Ponto final da capa (X, Y em pixels) — vazio = altura acima do botão flutuante");
+        capaEndLabel.setTextColor(Color.DKGRAY);
+        capaEndLabel.setTextSize(13);
+        LinearLayout.LayoutParams capaEndLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        capaEndLp.topMargin = dp(10);
+        form.addView(capaEndLabel, capaEndLp);
+
+        LinearLayout capaXYRow = new LinearLayout(this);
+        capaXYRow.setOrientation(LinearLayout.HORIZONTAL);
+        form.addView(capaXYRow);
+
+        EditText capaXInput = new EditText(this);
+        capaXInput.setHint("X final");
+        capaXInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        int savedCapaEndX = prefs.getInt(KEY_CAPA_END_X, -1);
+        if (savedCapaEndX >= 0) capaXInput.setText(String.valueOf(savedCapaEndX));
+        capaXYRow.addView(capaXInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        EditText capaYInput = new EditText(this);
+        capaYInput.setHint("Y final");
+        capaYInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        int savedCapaEndY = prefs.getInt(KEY_CAPA_END_Y, -1);
+        if (savedCapaEndY >= 0) capaYInput.setText(String.valueOf(savedCapaEndY));
+        capaXYRow.addView(capaYInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
         SeekBar repeatBar = new SeekBar(this);
         repeatBar.setMax(9);
         repeatBar.setProgress(Math.max(0, Math.min(9, savedRepeat - 1)));
@@ -668,6 +835,10 @@ public class MainActivity extends Activity {
                             .putInt(KEY_HT_Y, y)
                             .putInt(KEY_HT_DURATION, durationBar.getProgress())
                             .putInt(KEY_HT_REPEAT, repeatBar.getProgress() + 1)
+                            .putInt(KEY_CAPA_HEIGHT, capaHeightBar.getProgress())
+                            .putInt(KEY_CAPA_DURATION, capaDurationBar.getProgress())
+                            .putInt(KEY_CAPA_END_X, parseIntOr(capaXInput.getText().toString(), -1))
+                            .putInt(KEY_CAPA_END_Y, parseIntOr(capaYInput.getText().toString(), -1))
                             .apply();
                     refreshHeadTrickInfo();
                     if (prefs.getBoolean(KEY_ACTIVE, false)) {
