@@ -69,20 +69,22 @@ jobs:
       - name: Publish GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: botao-pro-v1.5
-          name: Botão PRO v1.5
+          tag_name: botao-pro-v1.6
+          name: Botão PRO v1.6
           body: |
             APK instalável do Botão PRO.
 
-            Como ativar: abra o app, toque em "Tap here to activate",
+            Como ativar: abra o app, ligue "Ativar Botão Flutuante",
             permita "Exibir sobre outros apps", toque rápido no botão
             flutuante para abrir o painel e arraste para mover.
 
-            O painel flutuante tem toque automático, tamanho do botão,
-            travar/destravar e minimizar. Na tela principal, o cartão
-            "Ajustes do Botão Flutuante" reúne o slider de tamanho e a chave
-            "Travar posição". O gesto de subir no botão flutuante continua
-            disparando o 100% Capa.
+            Tela principal (tema preto e vermelho): chave "Ativar Botão
+            Flutuante", cartão "Tamanho e Posição" com slider "Tamanho do
+            Botão" (40–150dp), slider "Opacidade" e chave "Travar Posição",
+            e cartão "Aparência" com a cor da borda e do centro do botão.
+            O painel flutuante (toque rápido) tem tamanho +/-, opacidade,
+            travar/destravar e minimizar. Suporte opcional ao Shizuku
+            (Head Trick e Modo 100% Capa) sem quebrar o uso básico.
           files: botao-pro/app/build/outputs/apk/release/app-release.apk
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -46,9 +46,13 @@ public class MainActivity extends Activity {
     public static final String KEY_BUTTON_SIZE_DP = "button_size_dp";
     public static final String KEY_BUTTON_LOCKED = "button_locked";
     public static final String KEY_AUTO_TAP_ENABLED = "auto_tap_enabled";
+    public static final String KEY_OPACITY = "button_opacity";
     public static final int DEFAULT_BUTTON_SIZE_DP = 76;
-    public static final int MIN_BUTTON_SIZE_DP = 30;
-    public static final int MAX_BUTTON_SIZE_DP = 120;
+    public static final int MIN_BUTTON_SIZE_DP = 40;
+    public static final int MAX_BUTTON_SIZE_DP = 150;
+    public static final int DEFAULT_OPACITY = 100;
+    public static final int MIN_OPACITY = 10;
+    public static final int MAX_OPACITY = 100;
 
     private static final int[] THEME_COLORS = {
             0xFFE30613, 0xFFD64533, 0xFFD6336C, 0xFF9333B8, 0xFF6C3FB8, 0xFF2F4FB2,
@@ -68,6 +72,8 @@ public class MainActivity extends Activity {
     private Switch capaSwitch;
     private SeekBar buttonSizeBar;
     private TextView buttonSizeValue;
+    private SeekBar opacityBar;
+    private TextView opacityValue;
     private Switch lockSwitch;
     private final ShizukuHelper.Listener SHIZUKU_LISTENER = (status, message) ->
             runOnUiThread(() -> refreshShizukuUi(status));
@@ -78,7 +84,7 @@ public class MainActivity extends Activity {
             (sharedPreferences, key) -> {
                 if (syncingFromPrefs || key == null) return;
                 if (KEY_BUTTON_SIZE_DP.equals(key) || KEY_BUTTON_LOCKED.equals(key)
-                        || KEY_AUTO_TAP_ENABLED.equals(key)) {
+                        || KEY_AUTO_TAP_ENABLED.equals(key) || KEY_OPACITY.equals(key)) {
                     runOnUiThread(() -> {
                         syncingFromPrefs = true;
                         try {
@@ -252,7 +258,7 @@ public class MainActivity extends Activity {
         activateRow.addView(downloadIcon, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
         TextView activateLabel = new TextView(this);
-        activateLabel.setText("  Tap here to activate");
+        activateLabel.setText("  Ativar Botão Flutuante");
         activateLabel.setTextColor(Color.WHITE);
         activateLabel.setTextSize(17);
         activateLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -489,11 +495,20 @@ public class MainActivity extends Activity {
         cardHeader.addView(palette, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
         TextView cardTitle = new TextView(this);
-        cardTitle.setText("  Color theme");
+        cardTitle.setText("  Aparência");
         cardTitle.setTextColor(Color.WHITE);
         cardTitle.setTextSize(17);
         cardTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         cardHeader.addView(cardTitle);
+
+        TextView appearanceHint = new TextView(this);
+        appearanceHint.setText("Cor da borda e do centro do botão flutuante — muda na hora.");
+        appearanceHint.setTextColor(0xFF9A9A9E);
+        appearanceHint.setTextSize(12);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hintLp.topMargin = dp(8);
+        card.addView(appearanceHint, hintLp);
 
         colorGrid = new GridLayout(this);
         colorGrid.setColumnCount(6);
@@ -523,7 +538,7 @@ public class MainActivity extends Activity {
         settingsHeader.addView(settingsIcon, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
         TextView settingsTitle = new TextView(this);
-        settingsTitle.setText("  Ajustes do Botão Flutuante");
+        settingsTitle.setText("  Tamanho e Posição");
         settingsTitle.setTextColor(Color.WHITE);
         settingsTitle.setTextSize(17);
         settingsTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -538,7 +553,7 @@ public class MainActivity extends Activity {
         settingsCard.addView(sizeRow, sizeRowLp);
 
         TextView sizeLabel = new TextView(this);
-        sizeLabel.setText("Tamanho do botão");
+        sizeLabel.setText("Tamanho do Botão");
         sizeLabel.setTextColor(Color.WHITE);
         sizeLabel.setTextSize(14);
         sizeRow.addView(sizeLabel, new LinearLayout.LayoutParams(
@@ -570,6 +585,48 @@ public class MainActivity extends Activity {
             @Override public void onStopTrackingTouch(SeekBar seekBar) { }
         });
         settingsCard.addView(buttonSizeBar);
+
+        LinearLayout opacityRow = new LinearLayout(this);
+        opacityRow.setOrientation(LinearLayout.HORIZONTAL);
+        opacityRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams opacityRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        opacityRowLp.topMargin = dp(12);
+        settingsCard.addView(opacityRow, opacityRowLp);
+
+        TextView opacityLabel = new TextView(this);
+        opacityLabel.setText("Opacidade");
+        opacityLabel.setTextColor(Color.WHITE);
+        opacityLabel.setTextSize(14);
+        opacityRow.addView(opacityLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        int savedOpacity = prefs.getInt(KEY_OPACITY, DEFAULT_OPACITY);
+        savedOpacity = Math.max(MIN_OPACITY, Math.min(MAX_OPACITY, savedOpacity));
+        opacityValue = new TextView(this);
+        opacityValue.setText(savedOpacity + "%");
+        opacityValue.setTextColor(Color.WHITE);
+        opacityValue.setTextSize(14);
+        opacityValue.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        opacityRow.addView(opacityValue);
+
+        opacityBar = new SeekBar(this);
+        opacityBar.setMax(MAX_OPACITY - MIN_OPACITY);
+        opacityBar.setProgress(savedOpacity - MIN_OPACITY);
+        opacityBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int opacity = MIN_OPACITY + progress;
+                opacityValue.setText(opacity + "%");
+                if (!fromUser || syncingFromPrefs) return;
+                prefs.edit().putInt(KEY_OPACITY, opacity).apply();
+                if (prefs.getBoolean(KEY_ACTIVE, false)) {
+                    sendButtonSettingsUpdate();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        settingsCard.addView(opacityBar);
 
         LinearLayout lockRow = new LinearLayout(this);
         lockRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -766,6 +823,14 @@ public class MainActivity extends Activity {
             boolean previous = syncingFromPrefs;
             syncingFromPrefs = true;
             try { lockSwitch.setChecked(locked); } finally { syncingFromPrefs = previous; }
+        }
+        if (opacityBar != null && opacityValue != null) {
+            int opacity = prefs.getInt(KEY_OPACITY, DEFAULT_OPACITY);
+            opacity = Math.max(MIN_OPACITY, Math.min(MAX_OPACITY, opacity));
+            opacityValue.setText(opacity + "%");
+            if (opacityBar.getProgress() != opacity - MIN_OPACITY) {
+                opacityBar.setProgress(opacity - MIN_OPACITY);
+            }
         }
     }
 

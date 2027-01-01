@@ -321,6 +321,7 @@ public class FloatingButtonService extends Service {
     private class QuickPanelView extends LinearLayout {
         private int accent;
         private TextView sizeValue;
+        private TextView opacityValue;
         private Switch autoTapSwitch;
         private Switch lockPanelSwitch;
         private float dragStartX;
@@ -370,6 +371,7 @@ public class FloatingButtonService extends Service {
 
             addAutoTapRow();
             addSizeRow();
+            addOpacityRow();
             addLockRow();
 
             Button close = new Button(FloatingButtonService.this);
@@ -463,6 +465,42 @@ public class FloatingButtonService extends Service {
             controls.addView(plus, new LinearLayout.LayoutParams(dp(52), dp(42)));
         }
 
+        private void addOpacityRow() {
+            LinearLayout labelRow = horizontalRow(12);
+            TextView label = panelLabel("Opacidade");
+            labelRow.addView(label, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            opacityValue = new TextView(FloatingButtonService.this);
+            opacityValue.setTextColor(Color.WHITE);
+            opacityValue.setTextSize(13);
+            opacityValue.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            labelRow.addView(opacityValue);
+
+            android.widget.SeekBar opacityBar = new android.widget.SeekBar(FloatingButtonService.this);
+            opacityBar.setMax(MainActivity.MAX_OPACITY - MainActivity.MIN_OPACITY);
+            int savedOpacity = prefs().getInt(MainActivity.KEY_OPACITY,
+                    MainActivity.DEFAULT_OPACITY);
+            savedOpacity = Math.max(MainActivity.MIN_OPACITY,
+                    Math.min(MainActivity.MAX_OPACITY, savedOpacity));
+            opacityBar.setProgress(savedOpacity - MainActivity.MIN_OPACITY);
+            opacityValue.setText(savedOpacity + "%");
+            opacityBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
+                    int opacity = MainActivity.MIN_OPACITY + progress;
+                    opacityValue.setText(opacity + "%");
+                    if (!fromUser) return;
+                    prefs().edit().putInt(MainActivity.KEY_OPACITY, opacity).apply();
+                    if (overlayView != null) overlayView.reloadHeadTrickConfig();
+                }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar seekBar) { }
+                @Override public void onStopTrackingTouch(android.widget.SeekBar seekBar) { }
+            });
+            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            barLp.topMargin = dp(2);
+            addView(opacityBar, barLp);
+        }
+
         private void addLockRow() {
             LinearLayout row = horizontalRow(12);
             TextView label = panelLabel("Travar botão");
@@ -494,6 +532,13 @@ public class FloatingButtonService extends Service {
             sizeDp = Math.max(MainActivity.MIN_BUTTON_SIZE_DP,
                     Math.min(MainActivity.MAX_BUTTON_SIZE_DP, sizeDp));
             if (sizeValue != null) sizeValue.setText(sizeDp + " dp");
+            if (opacityValue != null) {
+                int opacity = currentPrefs.getInt(MainActivity.KEY_OPACITY,
+                        MainActivity.DEFAULT_OPACITY);
+                opacity = Math.max(MainActivity.MIN_OPACITY,
+                        Math.min(MainActivity.MAX_OPACITY, opacity));
+                opacityValue.setText(opacity + "%");
+            }
             if (autoTapSwitch != null) {
                 autoTapSwitch.setOnCheckedChangeListener(null);
                 autoTapSwitch.setChecked(currentPrefs.getBoolean(
@@ -618,6 +663,7 @@ public class FloatingButtonService extends Service {
         private boolean capaFired = false;
         private boolean buttonLocked = false;
         private int buttonSizeDp = MainActivity.DEFAULT_BUTTON_SIZE_DP;
+        private int buttonOpacityPercent = MainActivity.DEFAULT_OPACITY;
         private boolean injecting = false;
         private boolean touching = false;
 
@@ -644,7 +690,12 @@ public class FloatingButtonService extends Service {
             buttonLocked = prefs.getBoolean(MainActivity.KEY_BUTTON_LOCKED, false);
             buttonSizeDp = prefs.getInt(MainActivity.KEY_BUTTON_SIZE_DP,
                     MainActivity.DEFAULT_BUTTON_SIZE_DP);
+            buttonOpacityPercent = prefs.getInt(MainActivity.KEY_OPACITY,
+                    MainActivity.DEFAULT_OPACITY);
+            buttonOpacityPercent = Math.max(MainActivity.MIN_OPACITY,
+                    Math.min(MainActivity.MAX_OPACITY, buttonOpacityPercent));
             applyButtonSize();
+            applyButtonOpacity();
             if (quickPanelView != null) quickPanelView.refreshFromPrefs();
         }
 
@@ -666,6 +717,25 @@ public class FloatingButtonService extends Service {
             params.x += (oldSize - size) / 2;
             params.y += (oldSize - size) / 2;
             clampOverlayToScreen();
+            try {
+                windowManager.updateViewLayout(overlayView, params);
+            } catch (Exception ignored) {
+            }
+            invalidate();
+        }
+
+        /** Aplica a opacidade do botão flutuante (10%–100%) em tempo real. */
+        private void applyButtonOpacity() {
+            if (params == null || overlayView == null || windowManager == null) {
+                return;
+            }
+            float opacity = Math.max(MainActivity.MIN_OPACITY,
+                    Math.min(MainActivity.MAX_OPACITY, buttonOpacityPercent)) / 100f;
+            if (Math.abs(params.alpha - opacity) < 0.001f) {
+                invalidate();
+                return;
+            }
+            params.alpha = opacity;
             try {
                 windowManager.updateViewLayout(overlayView, params);
             } catch (Exception ignored) {
@@ -922,7 +992,7 @@ public class FloatingButtonService extends Service {
 
             // Círculo translúcido
             paint.setStyle(Paint.Style.FILL);
-            int translucent = Color.argb(70, Color.red(accent), Color.green(accent), Color.blue(accent));
+            int translucent = Color.argb(110, Color.red(accent), Color.green(accent), Color.blue(accent));
             paint.setColor(translucent);
             canvas.drawCircle(cx, cy, radius, paint);
 
