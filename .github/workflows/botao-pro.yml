@@ -69,8 +69,8 @@ jobs:
       - name: Publish GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: botao-pro-v1.4
-          name: Botão PRO v1.4
+          tag_name: botao-pro-v1.5
+          name: Botão PRO v1.5
           body: |
             APK instalável do Botão PRO.
 
@@ -79,8 +79,10 @@ jobs:
             flutuante para abrir o painel e arraste para mover.
 
             O painel flutuante tem toque automático, tamanho do botão,
-            travar/destravar e minimizar. O gesto de subir no botão
-            flutuante continua disparando o 100% Capa.
+            travar/destravar e minimizar. Na tela principal, o cartão
+            "Ajustes do Botão Flutuante" reúne o slider de tamanho e a chave
+            "Travar posição". O gesto de subir no botão flutuante continua
+            disparando o 100% Capa.
           files: botao-pro/app/build/outputs/apk/release/app-release.apk
         env:
           GITHUB_TOKEN: ${{ github.token }}

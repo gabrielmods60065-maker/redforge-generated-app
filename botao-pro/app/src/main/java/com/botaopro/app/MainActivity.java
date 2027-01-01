@@ -503,31 +503,39 @@ public class MainActivity extends Activity {
         card.addView(colorGrid, gridLp);
         buildColorGrid();
 
-        // ---------- Botão flutuante: tamanho e trava ----------
-        View divider = new View(this);
-        divider.setBackgroundColor(0xFF2A2A2E);
-        LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        dividerLp.topMargin = dp(18);
-        card.addView(divider, dividerLp);
-
-        TextView buttonTitle = new TextView(this);
-        buttonTitle.setText("Botão flutuante (Head Trick)");
-        buttonTitle.setTextColor(Color.WHITE);
-        buttonTitle.setTextSize(16);
-        buttonTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams buttonTitleLp = new LinearLayout.LayoutParams(
+        // ---------- Ajustes do Botão Flutuante ----------
+        LinearLayout settingsCard = new LinearLayout(this);
+        settingsCard.setOrientation(LinearLayout.VERTICAL);
+        settingsCard.setPadding(dp(16), dp(16), dp(16), dp(18));
+        settingsCard.setBackground(rounded(0xFF101014, 20));
+        LinearLayout.LayoutParams settingsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        buttonTitleLp.topMargin = dp(14);
-        card.addView(buttonTitle, buttonTitleLp);
+        settingsLp.topMargin = dp(20);
+        root.addView(settingsCard, settingsLp);
+
+        LinearLayout settingsHeader = new LinearLayout(this);
+        settingsHeader.setOrientation(LinearLayout.HORIZONTAL);
+        settingsHeader.setGravity(Gravity.CENTER_VERTICAL);
+        settingsCard.addView(settingsHeader);
+
+        View settingsIcon = new View(this);
+        settingsIcon.setBackground(rounded(0xFF2A2A2E, 10));
+        settingsHeader.addView(settingsIcon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        TextView settingsTitle = new TextView(this);
+        settingsTitle.setText("  Ajustes do Botão Flutuante");
+        settingsTitle.setTextColor(Color.WHITE);
+        settingsTitle.setTextSize(17);
+        settingsTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        settingsHeader.addView(settingsTitle);
 
         LinearLayout sizeRow = new LinearLayout(this);
         sizeRow.setOrientation(LinearLayout.HORIZONTAL);
         sizeRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams sizeRowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sizeRowLp.topMargin = dp(10);
-        card.addView(sizeRow, sizeRowLp);
+        sizeRowLp.topMargin = dp(16);
+        settingsCard.addView(sizeRow, sizeRowLp);
 
         TextView sizeLabel = new TextView(this);
         sizeLabel.setText("Tamanho do botão");
@@ -561,7 +569,7 @@ public class MainActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar seekBar) { }
             @Override public void onStopTrackingTouch(SeekBar seekBar) { }
         });
-        card.addView(buttonSizeBar);
+        settingsCard.addView(buttonSizeBar);
 
         LinearLayout lockRow = new LinearLayout(this);
         lockRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -569,10 +577,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lockRowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lockRowLp.topMargin = dp(8);
-        card.addView(lockRow, lockRowLp);
+        settingsCard.addView(lockRow, lockRowLp);
 
         TextView lockLabel = new TextView(this);
-        lockLabel.setText("🔒  Travar botão — impede arrastar; clique e gesto de subir continuam");
+        lockLabel.setText("Travar posição");
         lockLabel.setTextColor(Color.WHITE);
         lockLabel.setTextSize(14);
         lockLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);

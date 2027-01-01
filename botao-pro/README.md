@@ -76,17 +76,20 @@ de atalhos. Sem Shizuku, fica só o pulso visual (fallback).
 O Gofile continua sendo só o canal de download do APK — o app não abre o
 Gofile sozinho.
 
-## Tamanho do botão e "Travar botão" (v1.3)
+## Tamanho do botão e "Travar posição" (v1.3; cartão dedicado na v1.5)
 
-Logo abaixo da seção **Color theme**, na tela principal:
+Logo abaixo da seção **Color theme**, a tela principal tem o cartão
+**"Ajustes do Botão Flutuante"** com exatamente duas opções:
 
 - **Slider "Tamanho do botão"**: de 30dp a 120dp (padrão 76dp), mostrando o
   valor atual ao lado (ex.: "80 dp"). Muda o tamanho do botão flutuante em
-  tempo real, sem precisar desativar/ativar, e fica salvo.
-- **Switch "Travar botão"**: quando ligado, o arrastar do botão flutuante é
+  tempo real via `WindowManager.updateViewLayout`, sem precisar
+  desativar/ativar, e fica salvo.
+- **Switch "Travar posição"**: quando ligado, o arrastar do botão flutuante é
   bloqueado — ele não sai mais do lugar durante o uso. O clique curto abre o
   painel e o gesto de subir (100% Capa) continua funcionando.
-  Desligado, volta a arrastar normalmente. O estado fica salvo.
+  Desligado, volta a arrastar normalmente. O estado fica salvo e sincronizado
+  com a trava do painel flutuante (mesma preferência).
 
 A partir da v1.3 o APK usa uma chave de assinatura privada guardada nos
 segredos do GitHub Actions. Próximas versões assinadas com essa mesma chave
