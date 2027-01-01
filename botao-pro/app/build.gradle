@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.botaopro.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.botaopro.app"
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Release assinado com a chave debug para o APK ser instalável
+            // direto no celular, sem precisar de PC nem de loja.
+            signingConfig signingConfigs.getByName('debug')
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="45">
+        <!-- anel vermelho -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M54,20 m-24,0 a24,24 0,1 1,48 0 a24,24 0,1 1,-48 0"
+            android:strokeColor="#E30613"
+            android:strokeWidth="4" />
+        <!-- cabo da kunai -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M51,30 L57,30 L56,46 L52,46 Z" />
+        <!-- anel do cabo -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M54,24 m-4.5,0 a4.5,4.5 0,1 1,9 0 a4.5,4.5 0,1 1,-9 0"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="2.6" />
+        <!-- lâmina -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M54,44 L63,58 L54,88 L45,58 Z" />
+    </group>
+</vector>
