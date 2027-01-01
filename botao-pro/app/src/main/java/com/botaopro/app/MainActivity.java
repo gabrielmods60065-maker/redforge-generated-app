@@ -71,6 +71,25 @@ public class MainActivity extends Activity {
     private Switch lockSwitch;
     private final ShizukuHelper.Listener SHIZUKU_LISTENER = (status, message) ->
             runOnUiThread(() -> refreshShizukuUi(status));
+    // Sincroniza tamanho/trava/toque automático quando mudam pelo painel flutuante,
+    // mesmo com esta tela em primeiro plano. Guarda contra loops de atualização.
+    private boolean syncingFromPrefs = false;
+    private final SharedPreferences.OnSharedPreferenceChangeListener PREFS_LISTENER =
+            (sharedPreferences, key) -> {
+                if (syncingFromPrefs || key == null) return;
+                if (KEY_BUTTON_SIZE_DP.equals(key) || KEY_BUTTON_LOCKED.equals(key)
+                        || KEY_AUTO_TAP_ENABLED.equals(key)) {
+                    runOnUiThread(() -> {
+                        syncingFromPrefs = true;
+                        try {
+                            refreshButtonControls();
+                            refreshHeadTrickInfo();
+                        } finally {
+                            syncingFromPrefs = false;
+                        }
+                    });
+                }
+            };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -79,10 +98,12 @@ public class MainActivity extends Activity {
         accentColor = prefs.getInt(KEY_COLOR, THEME_COLORS[0]);
         buildUi();
         ShizukuHelper.init(SHIZUKU_LISTENER);
+        prefs.registerOnSharedPreferenceChangeListener(PREFS_LISTENER);
     }
 
     @Override
     protected void onDestroy() {
+        prefs.unregisterOnSharedPreferenceChangeListener(PREFS_LISTENER);
         ShizukuHelper.release();
         super.onDestroy();
     }
@@ -325,7 +346,8 @@ public class MainActivity extends Activity {
         shizukuHelp.setText("Com o Shizuku rodando, o botão Head Trick dispara o toque "
                 + "pelo shell privilegiado (input tap/swipe), sem root. "
                 + "No botão flutuante, toque rápido abre o painel; use o atalho "
-                + "Toque automático dentro dele para disparar o Head Trick. "
+                + "Toque automático dentro dele para disparar o Head Trick a cada 650 ms "
+                + "enquanto estiver ligado. "
                 + "Para ativar: instale o Shizuku, inicie o serviço (Depuração sem fio no "
                 + "Android 11+) e autorize este app. Sem Shizuku, o botão flutuante segue "
                 + "no modo sobreposição.");

@@ -17,6 +17,8 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.Display;
 import android.view.Gravity;
@@ -42,6 +44,8 @@ public class FloatingButtonService extends Service {
 
     private static final String CHANNEL_ID = "botao_pro_flutuante";
     private static final int NOTIFICATION_ID = 1001;
+    // Cadência do toque automático: um disparo a cada 650 ms enquanto ligado.
+    private static final long AUTO_TAP_INTERVAL_MS = 650L;
 
     private WindowManager windowManager;
     private OverlayView overlayView;
@@ -50,6 +54,44 @@ public class FloatingButtonService extends Service {
     private QuickPanelView quickPanelView;
     private WindowManager.LayoutParams quickPanelParams;
     private boolean quickPanelAttached = false;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean autoTapRunning = false;
+    private final Runnable autoTapTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!autoTapRunning || overlayView == null) return;
+            // Releitura defensiva: se a preferência foi desligada, para o ciclo.
+            if (!prefs().getBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, false)) {
+                stopAutoTap();
+                return;
+            }
+            overlayView.fireHeadTrickNow();
+            if (autoTapRunning) {
+                mainHandler.postDelayed(this, AUTO_TAP_INTERVAL_MS);
+            }
+        }
+    };
+
+    private void startAutoTap() {
+        if (autoTapRunning || overlayView == null) return;
+        autoTapRunning = true;
+        mainHandler.removeCallbacks(autoTapTick);
+        mainHandler.post(autoTapTick);
+    }
+
+    private void stopAutoTap() {
+        autoTapRunning = false;
+        mainHandler.removeCallbacks(autoTapTick);
+    }
+
+    private void syncAutoTap() {
+        if (prefs().getBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, true)
+                && overlayView != null) {
+            startAutoTap();
+        } else {
+            stopAutoTap();
+        }
+    }
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -80,6 +122,7 @@ public class FloatingButtonService extends Service {
             }
             if (viewAttached && overlayView != null) {
                 overlayView.reloadHeadTrickConfig();
+                syncAutoTap();
                 if (quickPanelView != null) quickPanelView.refreshFromPrefs();
             } else if (getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
                     .getBoolean(MainActivity.KEY_ACTIVE, false)) {
@@ -117,6 +160,7 @@ public class FloatingButtonService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        syncAutoTap();
         return START_STICKY;
     }
 
@@ -146,6 +190,7 @@ public class FloatingButtonService extends Service {
     }
 
     private void removeOverlay() {
+        stopAutoTap();
         removeQuickPanel();
         if (viewAttached && overlayView != null) {
             try {
@@ -182,8 +227,23 @@ public class FloatingButtonService extends Service {
         quickPanelView.refreshFromPrefs();
 
         int[] screen = screenSize();
-        int panelWidth = Math.min(dp(260), Math.max(dp(180), screen[0] - dp(16)));
-        int panelHeight = dp(292);
+        // Nunca forçar largura maior que a tela (telas estreitas/rotação).
+        int maxPanelWidth = Math.max(dp(120), screen[0] - dp(16));
+        int panelWidth = Math.min(dp(260), maxPanelWidth);
+        // Mede a altura real do conteúdo para não cortar controles nem sobrar espaço.
+        int panelHeight;
+        try {
+            int widthSpec = View.MeasureSpec.makeMeasureSpec(panelWidth,
+                    View.MeasureSpec.EXACTLY);
+            int heightSpec = View.MeasureSpec.makeMeasureSpec(0,
+                    View.MeasureSpec.UNSPECIFIED);
+            quickPanelView.measure(widthSpec, heightSpec);
+            panelHeight = quickPanelView.getMeasuredHeight();
+        } catch (Exception ignored) {
+            panelHeight = dp(292);
+        }
+        int maxPanelHeight = Math.max(dp(160), screen[1] - dp(16));
+        panelHeight = Math.min(Math.max(panelHeight, dp(160)), maxPanelHeight);
         int buttonX = params.x;
         int buttonY = params.y;
         int buttonSize = params.width;
@@ -282,7 +342,8 @@ public class FloatingButtonService extends Service {
             header.addView(minimize, new LinearLayout.LayoutParams(dp(42), dp(38)));
 
             TextView hint = new TextView(FloatingButtonService.this);
-            hint.setText("Arraste pela barra superior. O botão continua sobre outros apps.");
+            hint.setText("Arraste pela barra superior. Toque automático dispara o Head Trick "
+                    + "a cada 650 ms enquanto ligado (via Shizuku).");
             hint.setTextColor(0xFFB8B8BE);
             hint.setTextSize(11);
             addView(hint);
@@ -343,6 +404,11 @@ public class FloatingButtonService extends Service {
             autoTapSwitch.setOnCheckedChangeListener((view, checked) -> {
                 prefs().edit().putBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, checked).apply();
                 if (overlayView != null) overlayView.reloadHeadTrickConfig();
+                if (checked) {
+                    startAutoTap();
+                } else {
+                    stopAutoTap();
+                }
             });
             row.addView(autoTapSwitch);
         }
@@ -417,6 +483,11 @@ public class FloatingButtonService extends Service {
                 autoTapSwitch.setOnCheckedChangeListener((view, checked) -> {
                     prefs().edit().putBoolean(MainActivity.KEY_AUTO_TAP_ENABLED, checked).apply();
                     if (overlayView != null) overlayView.reloadHeadTrickConfig();
+                    if (checked) {
+                        startAutoTap();
+                    } else {
+                        stopAutoTap();
+                    }
                 });
             }
             if (lockPanelSwitch != null) {
@@ -576,11 +647,22 @@ public class FloatingButtonService extends Service {
             params.height = size;
             params.x += (oldSize - size) / 2;
             params.y += (oldSize - size) / 2;
+            clampOverlayToScreen();
             try {
                 windowManager.updateViewLayout(overlayView, params);
             } catch (Exception ignored) {
             }
             invalidate();
+        }
+
+        /** Mantém o botão totalmente dentro da área visível. */
+        private void clampOverlayToScreen() {
+            if (params == null) return;
+            int[] screen = screenSize();
+            int maxX = Math.max(0, screen[0] - params.width);
+            int maxY = Math.max(0, screen[1] - params.height);
+            params.x = Math.max(0, Math.min(params.x, maxX));
+            params.y = Math.max(0, Math.min(params.y, maxY));
         }
 
         /** Dispara o Head Trick quando o toque automático estiver ligado. */
@@ -654,16 +736,37 @@ public class FloatingButtonService extends Service {
             injecting = true;
             final int previousFlags = params.flags;
             final float previousAlpha = params.alpha;
+            final boolean panelWasAttached = quickPanelAttached && quickPanelView != null;
+            final int previousPanelFlags = panelWasAttached && quickPanelParams != null
+                    ? quickPanelParams.flags : 0;
+            final float previousPanelAlpha = panelWasAttached && quickPanelParams != null
+                    ? quickPanelParams.alpha : 1f;
             Runnable restore = () -> {
-                injecting = false;
-                if (!viewAttached || overlayView != this || params == null) return;
-                params.flags = previousFlags;
-                params.alpha = previousAlpha;
-                try { windowManager.updateViewLayout(this, params); }
-                catch (Exception ignored) { }
+                // O callback do Shizuku pode vir fora da main thread: sempre voltar aqui.
+                mainHandler.post(() -> {
+                    injecting = false;
+                    if (!viewAttached || overlayView != this || params == null) return;
+                    params.flags = previousFlags;
+                    params.alpha = previousAlpha;
+                    try { windowManager.updateViewLayout(this, params); }
+                    catch (Exception ignored) { }
+                    if (panelWasAttached && quickPanelAttached
+                            && quickPanelView != null && quickPanelParams != null) {
+                        quickPanelParams.flags = previousPanelFlags;
+                        quickPanelParams.alpha = previousPanelAlpha;
+                        try { windowManager.updateViewLayout(quickPanelView, quickPanelParams); }
+                        catch (Exception ignored) { }
+                    }
+                });
             };
             params.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             params.alpha = 0f;
+            if (panelWasAttached && quickPanelParams != null) {
+                quickPanelParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                quickPanelParams.alpha = 0f;
+                try { windowManager.updateViewLayout(quickPanelView, quickPanelParams); }
+                catch (Exception ignored) { }
+            }
             try {
                 windowManager.updateViewLayout(this, params);
             } catch (Exception e) {
@@ -708,10 +811,19 @@ public class FloatingButtonService extends Service {
                     if (!buttonLocked) {
                         params.x = (int) (initialX + (event.getRawX() - initialTouchX));
                         params.y = (int) (initialY + (event.getRawY() - initialTouchY));
+                        clampOverlayToScreen();
                         try {
                             windowManager.updateViewLayout(overlayView, params);
                         } catch (Exception ignored) {
                         }
+                    }
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    capaFired = false;
+                    clampOverlayToScreen();
+                    try {
+                        windowManager.updateViewLayout(overlayView, params);
+                    } catch (Exception ignored) {
                     }
                     return true;
                 case MotionEvent.ACTION_UP:

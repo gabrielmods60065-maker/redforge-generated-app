@@ -100,7 +100,9 @@ Arraste pela barra superior para mover o painel; o botão minimizar o fecha
 sem desligar o botão flutuante.
 
 - **Toque automático**: liga/desliga e dispara o Head Trick uma vez ao tocar
-  no atalho.
+  no atalho. Ligado, ele dispara o Head Trick a cada 650 ms enquanto o botão
+  flutuante estiver ativo; desligado, para na hora. O botão **Disparar** do
+  painel dispara uma vez na hora, independente dessa chave.
 - **Tamanho do botão**: botões − e + de 30dp a 120dp, sincronizados com a
   tela principal.
 - **Travar botão**: impede mover o botão flutuante; o painel continua
